@@ -1,0 +1,32 @@
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.actuate.autoconfigure.tracing.prometheus.PrometheusExemplarsAutoConfiguration
+      - org.springframework.boot.actuate.autoconfigure.tracing.prometheus.PrometheusSimpleclientExemplarsAutoConfiguration
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST}:${MYSQL_PORT:3306}/${MYSQL_DATABASE}
+    username: ${MYSQL_USER}
+    password: ${MYSQL_PASSWORD}
+
+  flyway:
+    enabled: true
+    user: ${MYSQL_USER}
+    password: ${MYSQL_PASSWORD}
+
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+
+logging:
+  level:
+    root: INFO
+  logstash:
+    enabled: true
+
+# Prometheus scraping remains enabled; tracing correlation IDs are supplied by TraceIdFilter.
+# Disable the optional exemplar bridge in the minimal local production profile to avoid
+# initializing tracing from Redis' Netty metrics thread during startup.
+management:
+  tracing:
+    enabled: false

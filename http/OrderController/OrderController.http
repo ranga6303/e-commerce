@@ -1,0 +1,13 @@
+@baseUrl = http://localhost:8080
+
+### list
+GET {{baseUrl}}/api/v1/orders?cursor=&limit=0
+Accept: application/json
+
+
+### Example 200 response:
+### {
+###   "items": [],
+###   "nextCursor": "",
+###   "hasNext": false
+### }

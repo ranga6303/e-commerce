@@ -1,0 +1,91 @@
+spring:
+  application:
+    name: ecommerce-service
+  threads:
+    virtual:
+      enabled: true
+
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    type: com.zaxxer.hikari.HikariDataSource
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:ecommerce}
+    username: ${MYSQL_USER:ecommerce_user}
+    password: ${MYSQL_PASSWORD:ecommerce_pass}
+    hikari:
+      pool-name: EcommerceHikariPool
+      maximum-pool-size: 10
+      minimum-idle: 5
+
+  flyway:
+    enabled: true
+    user: ${MYSQL_USER:ecommerce_user}
+    password: ${MYSQL_PASSWORD:ecommerce_pass}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+        format_sql: true
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+  modulith:
+    republish-outstanding-events-on-restart: true
+
+resilience4j:
+  timelimiter:
+    instances:
+      razorpay:
+        timeout-duration: 10s
+  retry:
+    instances:
+      razorpay:
+        max-attempts: 3
+        wait-duration: 200ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        enable-randomized-wait: true
+        randomized-wait-factor: 0.5
+  circuitbreaker:
+    instances:
+      razorpay:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+
+management:
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+        exemplars-enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  otlp:
+    metrics:
+      export:
+        enabled: false
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+  tracing:
+    sampling:
+      probability: 1.0
+
+# Custom Properties
+app:
+  razorpay:
+    key-id: ${RAZORPAY_KEY_ID}
+    key-secret: ${RAZORPAY_KEY_SECRET}
+    webhook-secret: ${RAZORPAY_WEBHOOK_SECRET}
+  jwt:
+    secret: ${JWT_SECRET}
+    expiry-minutes: 1440

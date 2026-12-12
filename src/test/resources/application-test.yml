@@ -1,0 +1,14 @@
+spring:
+  main:
+    allow-bean-definition-overriding: true
+  flyway:
+    enabled: true
+
+app:
+  razorpay:
+    key-id: rzp_test_dummy
+    key-secret: dummy_secret
+    webhook-secret: dummy_webhook_secret
+  jwt:
+    secret: dummy_jwt_secret_for_testing_purposes_only_must_be_long_enough
+    expiry-minutes: 60

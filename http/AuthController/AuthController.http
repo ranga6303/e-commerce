@@ -1,0 +1,41 @@
+@baseUrl = http://localhost:8080
+
+### register
+POST {{baseUrl}}/api/v1/auth/register
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "",
+  "email": "",
+  "password": "",
+  "defaultAddress": ""
+}
+
+### Example 200 response:
+### {
+###   "token": "",
+###   "customerId": {
+###     "mostSigBits": 0,
+###     "leastSigBits": 0
+###   }
+### }
+
+### login
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "",
+  "password": ""
+}
+
+### Example 200 response:
+### {
+###   "token": "",
+###   "customerId": {
+###     "mostSigBits": 0,
+###     "leastSigBits": 0
+###   }
+### }

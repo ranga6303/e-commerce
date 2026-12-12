@@ -1,0 +1,96 @@
+@webhookSecret = PASTE_YOUR_RAZORPAY_WEBHOOK_SECRET_HERE
+
+### 1. Login as Manual Customer (password = "password")
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "manual@test.com",
+  "password": "password"
+}
+
+> {%
+    client.global.set("token", response.body.token || response.body.accessToken);
+%}
+
+### 2. Browse Products (Captures first productId)
+GET http://localhost:8080/api/v1/products?limit=10
+Authorization: Bearer {{token}}
+
+> {%
+    const items = response.body.items || response.body.content || response.body;
+    if (items && items.length > 0) {
+        client.global.set("productId", items.id);
+    }
+%}
+
+### 3. Add Item to Cart
+POST http://localhost:8080/api/v1/cart/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "productId": "{{productId}}",
+  "quantity": 1
+}
+
+### 4. View Cart
+GET http://localhost:8080/api/v1/cart
+Authorization: Bearer {{token}}
+
+### 5. Checkout (Creates DB Order + Live Razorpay Test Order)
+POST http://localhost:8080/api/v1/checkout
+Authorization: Bearer {{token}}
+Idempotency-Key: {{$uuid}}
+Content-Type: application/json
+
+{
+  "shippingAddress": "Flat 402, Madhapur, Hyderabad, Telangana 500081"
+}
+
+> {%
+    client.global.set("razorpayOrderId", response.body.razorpayOrderId);
+    client.global.set("amountInPaise", response.body.amountInPaise);
+%}
+
+### 6. Pay via Razorpay Webhook (Auto-computes HMAC-SHA256 Signature)
+< {%
+    const orderId = client.global.get("razorpayOrderId") || "order_U22t36Ko57E62X";
+    const amount = Number(client.global.get("amountInPaise") || 4499700);
+    const secret = request.environment.get("webhookSecret");
+
+    const rawPayload = JSON.stringify({
+        event: "payment.captured",
+        payload: {
+            payment: {
+                entity: {
+                    id: "pay_test_" + Date.now(),
+                    order_id: orderId,
+                    status: "captured",
+                    amount: amount,
+                    currency: "INR"
+                }
+            }
+        }
+    });
+
+    const sig = crypto.hmac.sha256()
+        .withTextSecret(secret)
+        .updateWithText(rawPayload)
+        .digest()
+        .toHex();
+
+    request.variables.set("rawPayload", rawPayload);
+    request.variables.set("razorpaySignature", sig);
+    request.variables.set("razorpayEventId", "evt_test_" + Date.now());
+%}
+POST http://localhost:8080/api/v1/webhooks/razorpay
+Content-Type: application/json
+X-Razorpay-Signature: {{razorpaySignature}}
+x-razorpay-event-id: {{razorpayEventId}}
+
+{{rawPayload}}
+
+### 7. Verify Final Placed Order (Status = PAID)
+GET http://localhost:8080/api/v1/orders?limit=10
+Authorization: Bearer {{token}}

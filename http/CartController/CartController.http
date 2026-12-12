@@ -1,0 +1,47 @@
+@baseUrl = http://localhost:8080
+
+### getCart
+GET {{baseUrl}}/api/v1/cart
+Accept: application/json
+
+
+### Example 200 response:
+### {
+###   "cartId": {
+###     "mostSigBits": 0,
+###     "leastSigBits": 0
+###   },
+###   "items": [],
+###   "totalInPaise": 0
+### }
+
+### addItem
+POST {{baseUrl}}/api/v1/cart/items
+Content-Type: application/json
+Accept: application/json
+
+{
+  "productId": {
+    "mostSigBits": 0,
+    "leastSigBits": 0
+  },
+  "quantity": 0
+}
+
+### Example 200 response:
+### {
+###   "cartId": {
+###     "mostSigBits": 0,
+###     "leastSigBits": 0
+###   },
+###   "items": [],
+###   "totalInPaise": 0
+### }
+
+### removeItem
+DELETE {{baseUrl}}/api/v1/cart/items/{{productId}}
+Accept: application/json
+
+
+### Example 200 response:
+### {}

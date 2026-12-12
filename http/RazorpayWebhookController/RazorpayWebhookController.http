@@ -1,0 +1,13 @@
+@baseUrl = http://localhost:8080
+
+### receive
+POST {{baseUrl}}/api/v1/webhooks/razorpay
+X-Razorpay-Signature: 
+x-razorpay-event-id: 
+Content-Type: application/json
+Accept: application/json
+
+[]
+
+### Example 200 response:
+### {}

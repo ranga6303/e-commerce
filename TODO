@@ -1,0 +1,10 @@
+
+Remaining Minimal Production Checklist (Beyond Logout)
+
+
+Area	What Is Missing or Needs Hardening	Priority
+1. Self-Service Registration & Password Reset	Currently you inserted manual@test.com directly via SQL; real users need POST /api/v1/auth/register (with BCrypt hashing and email uniqueness validation).	Must-have for real users
+2. Late Webhook Handling	Handle payment.captured arriving after StaleOrderCleanupJob already marked an order CANCELLED (log/flag for refund and return 200 OK instead of throwing an exception that makes Razorpay retry for 24 hours).	Must-have for payment reliability
+3. Outbox Relay / Publisher	Ensure your outbox table rows are actually polled/published (e.g., to Kafka or an email/notification worker) and marked PROCESSED so the table does not grow unbounded.	Must-have if using outbox
+4. Production Profile Hardening (application-prod.yml)	Ensure DEBUG SQL/JPA logs are turned off in prod, /actuator/** metrics/env endpoints are restricted to internal/admin access, and secrets are injected via environment/secret manager—never committed to Git.	Must-have before deployment
+5. Automated Integration Tests	Add Testcontainers tests (MySQL + Redis + WireMock for Razorpay) covering checkout idempotency, stock concurrency, and webhook signature verification.	High value for safe deployments

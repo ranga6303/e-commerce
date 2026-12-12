@@ -1,0 +1,12 @@
+package com.ramaking.demo.cart.api;
+
+import java.util.UUID;
+
+public interface CartService {
+
+    CartSummaryDto getCart(UUID customerId);
+
+    CartSummaryDto addItem(UUID customerId, UUID productId, int quantity);
+
+    void removeItem(UUID customerId, UUID productId);
+}

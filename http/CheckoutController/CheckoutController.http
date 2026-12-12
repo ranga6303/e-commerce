@@ -1,0 +1,25 @@
+@baseUrl = http://localhost:8080
+
+### checkout
+POST {{baseUrl}}/api/v1/checkout
+idempotencyKey: 
+Content-Type: application/json
+Accept: application/json
+
+{
+  "shippingAddress": ""
+}
+
+### Example 200 response:
+### {
+###   "orderId": {
+###     "mostSigBits": 0,
+###     "leastSigBits": 0
+###   },
+###   "status": "",
+###   "razorpayOrderId": "",
+###   "amountInPaise": 0,
+###   "currency": "",
+###   "razorpayKeyId": "",
+###   "createdAt": "2026-11-19T00:00:00"
+### }

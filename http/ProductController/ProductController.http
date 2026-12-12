@@ -1,0 +1,30 @@
+@baseUrl = http://localhost:8080
+
+### browse
+GET {{baseUrl}}/api/v1/products?cursor=&limit=0
+Accept: application/json
+
+
+### Example 200 response:
+### {
+###   "items": [],
+###   "nextCursor": "",
+###   "hasNext": false
+### }
+
+### find
+GET {{baseUrl}}/api/v1/products/{{id}}
+Accept: application/json
+
+
+### Example 200 response:
+### {
+###   "id": {
+###     "mostSigBits": 0,
+###     "leastSigBits": 0
+###   },
+###   "title": "",
+###   "priceInPaise": 0,
+###   "stockQuantity": 0,
+###   "isActive": false
+### }

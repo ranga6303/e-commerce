@@ -1,0 +1,6 @@
+---
+description: Minimal E-Commerce Spring Modulith Architecture & Invariants
+alwaysApply: true
+---
+
+Strictly follow all rules in `AGENTS.md` and `docs/01-requirements.md` through `docs/05-api-contracts-and-errors.md`.
