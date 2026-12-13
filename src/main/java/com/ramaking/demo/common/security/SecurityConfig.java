@@ -20,7 +20,7 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration
-@EnableConfigurationProperties(JwtProperties.class)
+@EnableConfigurationProperties({JwtProperties.class, OperationalEndpointProperties.class})
 public class SecurityConfig {
 
     @Bean
@@ -28,7 +28,8 @@ public class SecurityConfig {
                                             JwtAuthenticationFilter jwtAuthenticationFilter,
                                             RateLimitFilter rateLimitFilter,
                                             IdempotencyKeyFilter idempotencyKeyFilter,
-                                            ProblemDetailWriter problemDetailWriter) throws Exception {
+                                            ProblemDetailWriter problemDetailWriter,
+                                            OperationalEndpointProperties operationalEndpointProperties) throws Exception {
         return http
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/api/v1/**"))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -40,7 +41,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/products/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/razorpay").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
-                        .requestMatchers("/actuator/**").authenticated()
+                        .requestMatchers("/actuator/**")
+                        .access(new OperationalEndpointAuthorizationManager(operationalEndpointProperties))
                         .requestMatchers("/api/v1/**").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(handler -> handler

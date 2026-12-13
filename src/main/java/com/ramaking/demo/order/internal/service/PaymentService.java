@@ -97,7 +97,11 @@ public class PaymentService {
                 paymentRepository.save(payment);
                 orderRepository.save(order);
                 eventPublisher.publishEvent(new OrderPaidEvent(order.getId(), order.getCustomerId(),
-                        order.getTotalInPaise(), java.time.Instant.now()));
+                        order.getTotalInPaise(), java.time.Instant.now(), order.getItems().stream()
+                        .filter(item -> item.getCartItemId() != null && item.getCartItemVersion() != null)
+                        .map(item -> new OrderPaidEvent.CartItemSnapshot(item.getCartItemId(),
+                                item.getCartItemVersion(), item.getQuantity()))
+                        .toList()));
                 webhookEventRepository.markProcessed(eventRecordId, Instant.now(), "CAPTURED");
             } else if (order.getStatus() == com.ramaking.demo.order.internal.entity.OrderStatus.CANCELLED) {
                 payment.captureAfterCancellation(gatewayPaymentId, eventId);

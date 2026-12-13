@@ -19,6 +19,7 @@ services:
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET}
       JWT_SECRET: ${JWT_SECRET}
+      ACTUATOR_TOKEN: ${ACTUATOR_TOKEN:?ACTUATOR_TOKEN must be set}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
     depends_on:
       mysql:

@@ -1,8 +1,7 @@
 package com.ramaking.demo.order.internal.service;
 
-import com.ramaking.demo.cart.api.CartItemDto;
+import com.ramaking.demo.cart.api.CartCheckoutItem;
 import com.ramaking.demo.cart.api.CartService;
-import com.ramaking.demo.cart.api.CartSummaryDto;
 import com.ramaking.demo.catalog.api.ProductCatalogService;
 import com.ramaking.demo.catalog.api.ProductSnapshot;
 import com.ramaking.demo.catalog.api.StockService;
@@ -51,27 +50,28 @@ public class CheckoutTransactionService {
             return new PendingCheckout(existing.get(), payment, true, Map.of());
         }
 
-        CartSummaryDto cart = cartService.getCart(customerId);
-        if (cart.items().isEmpty()) {
+        var checkoutSnapshot = cartService.checkoutSnapshot(customerId);
+        if (checkoutSnapshot.items().isEmpty()) {
             throw new BadRequestException("EMPTY_CART", "Cart must contain at least one item");
         }
         Map<UUID, ProductSnapshot> products = productCatalogService.getProductSnapshots(
-                cart.items().stream().map(CartItemDto::productId).collect(Collectors.toSet()));
-        if (products.size() != cart.items().size()) {
+                checkoutSnapshot.items().stream().map(CartCheckoutItem::productId).collect(Collectors.toSet()));
+        if (products.size() != checkoutSnapshot.items().size()) {
             throw new ResourceNotFoundException("One or more products are not active");
         }
         Map<UUID, Integer> quantities = new LinkedHashMap<>();
         long total = 0L;
-        for (CartItemDto item : cart.items()) {
+        for (CartCheckoutItem item : checkoutSnapshot.items()) {
             ProductSnapshot product = products.get(item.productId());
             total = Math.addExact(total, Math.multiplyExact(product.priceInPaise(), item.quantity()));
             quantities.merge(item.productId(), item.quantity(), Integer::sum);
         }
         stockService.reserveStock(quantities);
         Order order = new Order(customerId, total, shippingAddress, idempotencyKey);
-        for (CartItemDto item : cart.items()) {
+        for (CartCheckoutItem item : checkoutSnapshot.items()) {
             ProductSnapshot product = products.get(item.productId());
-            order.addItem(new OrderItem(order, product.id(), product.title(), item.quantity(), product.priceInPaise()));
+            order.addItem(new OrderItem(order, product.id(), product.title(), item.quantity(), product.priceInPaise(),
+                    item.cartItemId(), item.cartItemVersion()));
         }
         orderRepository.save(order);
         Payment payment = paymentRepository.save(new Payment(order, total));

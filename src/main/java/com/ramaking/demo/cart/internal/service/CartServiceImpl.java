@@ -3,6 +3,9 @@ package com.ramaking.demo.cart.internal.service;
 import com.ramaking.demo.cart.api.CartItemDto;
 import com.ramaking.demo.cart.api.CartService;
 import com.ramaking.demo.cart.api.CartSummaryDto;
+import com.ramaking.demo.cart.api.CartCheckoutItem;
+import com.ramaking.demo.cart.api.CartCheckoutSnapshot;
+import com.ramaking.demo.cart.api.CartItemConsumption;
 import com.ramaking.demo.cart.internal.entity.CartItem;
 import com.ramaking.demo.cart.internal.entity.ShoppingCart;
 import com.ramaking.demo.cart.internal.repository.ShoppingCartRepository;
@@ -75,6 +78,32 @@ public class CartServiceImpl implements CartService {
     @Transactional
     public void clearCart(UUID customerId) {
         shoppingCartRepository.findByCustomerId(customerId).ifPresent(cart -> cart.getItems().clear());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CartCheckoutSnapshot checkoutSnapshot(UUID customerId) {
+        ShoppingCart cart = shoppingCartRepository.findByCustomerId(customerId).orElse(null);
+        if (cart == null) {
+            return new CartCheckoutSnapshot(customerId, java.util.List.of());
+        }
+        return new CartCheckoutSnapshot(customerId, cart.getItems().stream()
+                .map(item -> new CartCheckoutItem(item.getId(), item.getVersion() == null ? 0L : item.getVersion(),
+                        item.getProductId(), item.getQuantity()))
+                .toList());
+    }
+
+    @Override
+    @Transactional
+    public void consumePaidOrderItems(UUID customerId, java.util.List<CartItemConsumption> snapshots) {
+        if (snapshots.isEmpty()) {
+            return;
+        }
+        shoppingCartRepository.findByCustomerId(customerId).ifPresent(cart ->
+                cart.getItems().removeIf(item -> snapshots.stream().anyMatch(snapshot ->
+                        snapshot.cartItemId().equals(item.getId())
+                                && snapshot.cartItemVersion() == (item.getVersion() == null ? 0L : item.getVersion())
+                                && snapshot.quantity() == item.getQuantity())));
     }
 
     private CartSummaryDto toSummary(ShoppingCart cart) {
