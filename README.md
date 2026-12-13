@@ -88,6 +88,8 @@ If CI fails, inspect the failed step first, download the `test-reports-<run-id>`
 
 Optional k6 workloads and a disposable MySQL/Redis/WireMock environment are in [`performance/`](performance/). They are deliberately excluded from Maven and CI push verification. Run `docker compose -p ecommerce-performance -f performance/docker-compose.yml up --build -d`, prepare the disposable product with `./performance/scripts/prepare-data.sh`, then select `smoke`, `normal`, `stress`, `spike`, or `sustained` with `K6_PROFILE`. Never point the workloads at a development or production service. The Batch F baseline and the advanced Batch F.1 metrics, capacity and JFR results are recorded in [`performance/results/batch-f-baseline.md`](performance/results/batch-f-baseline.md) and [`performance/results/batch-f1-results.md`](performance/results/batch-f1-results.md).
 
+The Batch G production-readiness assessment is documented in [`docs/07-production-readiness.md`](docs/07-production-readiness.md). Operational metrics require authentication; only `/actuator/health` is public.
+
 Expected HTTP 429 responses and documented business rejections are separated from unexpected failures using the k6 `unexpected_status` metric. After checkout workloads, inspect disposable MySQL for negative stock, duplicate idempotency keys, and order/payment inconsistencies. Raw k6 summaries stay outside Git.
 
 For local coverage diagnosis, open the JaCoCo HTML report and review the module/package counters before adding tests. Prefer focused tests for uncovered financial transitions, compensation, reconciliation, inventory, rollback, authentication, idempotency, error handling, or background-processing branches. Do not add exclusions or tests whose only purpose is increasing a percentage.
@@ -109,7 +111,7 @@ Recommended GitHub branch protection for `main`: require pull requests, require 
 | GET | `/api/v1/orders?cursor=&limit=` | JWT | Cursor-paginated order history |
 | POST | `/api/v1/webhooks/razorpay` | HMAC headers | Capture verified Razorpay events |
 | GET | `/actuator/health` | Public | Health status |
-| GET | `/actuator/prometheus` | Public | Prometheus metrics |
+| GET | `/actuator/prometheus` | Authenticated | Prometheus metrics |
 
 Errors use RFC 7807 `ProblemDetail`. Validation, malformed JSON, missing headers, unsupported methods, and unsupported content types have stable error codes and sanitized details; trace IDs are included when available. Stock conflicts return HTTP 409 with code `INSUFFICIENT_STOCK`; rate-limit breaches return HTTP 429 with `RATE_LIMIT_EXCEEDED` and `Retry-After`; confirmed upstream Razorpay rejections return HTTP 502 after compensation. Razorpay checkout uses a centralized 10-second operation timeout and an 11-second bounded checkout deadline; ambiguous outcomes are persisted for reconciliation and are not retried.
 
