@@ -16,7 +16,7 @@ export const profiles = {
     thresholds: { unexpected_status: ['rate<0.15'], http_req_duration: ['p(95)<2000', 'p(99)<4000'] },
   },
   sustained: {
-    stages: [{ duration: '60s', target: 25 }, { duration: '10m', target: 25 }, { duration: '60s', target: 0 }],
+    stages: [{ duration: '60s', target: 25 }, { duration: '30m', target: 25 }, { duration: '60s', target: 0 }],
     thresholds: { unexpected_status: ['rate<0.05'], http_req_duration: ['p(95)<1000', 'p(99)<2000'] },
   },
 };

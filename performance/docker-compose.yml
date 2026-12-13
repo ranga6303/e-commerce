@@ -40,6 +40,8 @@ services:
       - "18080:8080"
     environment:
       SPRING_PROFILES_ACTIVE: prod
+      SPRING_THREADS_VIRTUAL_ENABLED: ${PERF_VIRTUAL_THREADS:-true}
+      JAVA_TOOL_OPTIONS: ${PERF_JAVA_TOOL_OPTIONS:-}
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_DATABASE: ecommerce
