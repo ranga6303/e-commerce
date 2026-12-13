@@ -80,6 +80,26 @@ class RazorpayAdapterResilienceIT {
     }
 
     @Test
+    void gatewayRateLimitIsAConfirmedRejectionAndMalformedSuccessIsNotAccepted() throws Exception {
+        wireMock.stubFor(post(urlEqualTo("/v1/orders"))
+                .willReturn(aResponse().withStatus(429).withBody("rate limited")));
+
+        CompletableFuture<PaymentGateway.GatewayOrder> rateLimited = paymentGateway
+                .createGatewayOrder(2_000L, UUID.randomUUID());
+        assertThatThrownBy(() -> rateLimited.get(3, TimeUnit.SECONDS))
+                .hasCauseInstanceOf(PaymentGateway.GatewayRejectedException.class);
+
+        wireMock.resetAll();
+        wireMock.stubFor(post(urlEqualTo("/v1/orders"))
+                .willReturn(aResponse().withStatus(200).withBody("{\"unexpected\":true}")));
+
+        CompletableFuture<PaymentGateway.GatewayOrder> malformed = paymentGateway
+                .createGatewayOrder(2_000L, UUID.randomUUID());
+        assertThatThrownBy(() -> malformed.get(3, TimeUnit.SECONDS))
+                .hasCauseInstanceOf(org.json.JSONException.class);
+    }
+
+    @Test
     void ambiguousTimeoutUsesOneAttemptAndARecoveredSubsequentCallCanSucceed() throws Exception {
         wireMock.stubFor(post(urlEqualTo("/v1/orders"))
                 .willReturn(aResponse().withFixedDelay(1_000).withStatus(200)

@@ -44,7 +44,8 @@ import static org.mockito.Mockito.when;
         "app.scheduling.enabled=true",
         "app.scheduling.initial-delay=1000",
         "app.scheduling.stale-order-cleanup-delay=100",
-        "app.scheduling.gateway-reconciliation-delay=100"
+        "app.scheduling.gateway-reconciliation-delay=100",
+        "app.scheduling.compensation-recovery-delay=100"
 })
 @ActiveProfiles("test")
 @Import(TestcontainersConfig.class)
@@ -162,6 +163,36 @@ class ScheduledBackgroundProcessingIT {
         assertThat(orderRepository.findById(order.getId()).orElseThrow().getStatus())
                 .isEqualTo(OrderStatus.PENDING_PAYMENT);
         assertThat(productRepository.findById(productId).orElseThrow().getStockQuantity()).isEqualTo(2);
+    }
+
+    @Test
+    void schedulerRecoversACompensationFailureWithoutReleasingStockTwice() {
+        UUID customerId = UUID.randomUUID();
+        Customer customer = new Customer("Compensation Customer", "compensation-" + customerId + "@example.test",
+                "hash", "Address");
+        customer.setId(customerId);
+        customerRepository.save(customer);
+
+        UUID productId = UUID.randomUUID();
+        Product product = new Product("Compensation Product", "Test", 1_000L, 0, true);
+        product.setId(productId);
+        productRepository.save(product);
+
+        Order order = new Order(customerId, 1_000L, "Address", "compensation-recovery");
+        order.addItem(new OrderItem(order, productId, "Compensation Product", 1, 1_000L));
+        orderRepository.save(order);
+        Payment payment = paymentRepository.save(new Payment(order, 1_000L));
+        checkoutTransactions.markCompensationRequired(order.getId());
+
+        await().atMost(java.time.Duration.ofSeconds(5)).untilAsserted(() -> {
+            assertThat(orderRepository.findById(order.getId()).orElseThrow().getStatus())
+                    .isEqualTo(OrderStatus.CANCELLED);
+            assertThat(paymentRepository.findById(payment.getId()).orElseThrow().getStatus())
+                    .isEqualTo(PaymentStatus.FAILED);
+            assertThat(productRepository.findById(productId).orElseThrow().getStockQuantity()).isEqualTo(1);
+        });
+
+        assertThat(productRepository.findById(productId).orElseThrow().getStockQuantity()).isEqualTo(1);
     }
 
     private Order order(UUID customerId, String key, OrderStatus status) {

@@ -18,6 +18,7 @@ import com.ramaking.demo.order.internal.repository.OrderRepository;
 import com.ramaking.demo.order.internal.repository.PaymentRepository;
 import com.ramaking.demo.order.internal.entity.PaymentStatus;
 import com.ramaking.demo.order.internal.service.GatewayOrderReconciliationService;
+import com.ramaking.demo.order.internal.service.CheckoutTransactionService;
 import com.ramaking.demo.order.internal.service.OrderService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -65,6 +66,7 @@ class CheckoutIT {
     @Autowired CustomerRepository customerRepository;
     @Autowired ProductRepository productRepository;
     @Autowired GatewayOrderReconciliationService reconciliationService;
+    @Autowired CheckoutTransactionService checkoutTransactions;
     @Autowired JdbcTemplate jdbcTemplate;
 
     @MockBean CartServiceImpl cartService;
@@ -147,6 +149,33 @@ class CheckoutIT {
         ArgumentCaptor<Map<UUID, Integer>> quantities = ArgumentCaptor.forClass(Map.class);
         verify(stockService, times(1)).releaseStock(quantities.capture());
         assertThat(quantities.getValue()).containsEntry(productId, 2);
+    }
+
+    @Test
+    void failedCompensationPersistsRecoveryStateAndRetryRestoresStockExactlyOnce() {
+        when(paymentGateway.createGatewayOrder(anyLong(), any()))
+                .thenReturn(CompletableFuture.failedFuture(
+                        new PaymentGateway.GatewayRejectedException("gateway rejected")));
+        doThrow(new IllegalStateException("database unavailable during stock release"))
+                .doNothing()
+                .when(stockService).releaseStock(any());
+
+        assertThatThrownBy(() -> orderService.initiateCheckout(customerId, "idem-compensation", "Address"))
+                .isInstanceOf(RuntimeException.class);
+
+        var order = orderRepository.findByCustomerIdAndIdempotencyKey(customerId, "idem-compensation")
+                .orElseThrow();
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+        assertThat(paymentRepository.findByOrderId(order.getId()).orElseThrow().getStatus())
+                .isEqualTo(PaymentStatus.COMPENSATION_REQUIRES_RECONCILIATION);
+
+        OrderDto recovered = orderService.initiateCheckout(customerId, "idem-compensation", "Address");
+        assertThat(recovered.status()).isEqualTo(OrderStatus.CANCELLED.name());
+        assertThat(paymentRepository.findByOrderId(order.getId()).orElseThrow().getStatus())
+                .isEqualTo(PaymentStatus.FAILED);
+
+        orderService.initiateCheckout(customerId, "idem-compensation", "Address");
+        verify(stockService, times(2)).releaseStock(any());
     }
 
     @Test
@@ -276,6 +305,28 @@ class CheckoutIT {
                 .isEqualTo("order-reconciled");
         assertThat(paymentRepository.findByOrderId(order.getId()).orElseThrow().getStatus())
                 .isEqualTo(PaymentStatus.CREATED);
+    }
+
+    @Test
+    void reconciliationCannotAttachGatewayOrderAfterCleanupWinsTheDatabaseLock() {
+        when(paymentGateway.createGatewayOrder(anyLong(), any()))
+                .thenReturn(CompletableFuture.failedFuture(
+                        new PaymentGateway.GatewayAmbiguousException("timeout", null)));
+        assertThatThrownBy(() -> orderService.initiateCheckout(customerId, "idem-race-cleanup", "Address"))
+                .isInstanceOf(RuntimeException.class);
+
+        var order = orderRepository.findByCustomerIdAndIdempotencyKey(customerId, "idem-race-cleanup")
+                .orElseThrow();
+        var payment = paymentRepository.findByOrderId(order.getId()).orElseThrow();
+        reconciliationService.expireIfStillUnresolved(order.getId());
+        checkoutTransactions.setGatewayOrder(order.getId(), "late-gateway-order");
+
+        assertThat(orderRepository.findById(order.getId()).orElseThrow().getStatus())
+                .isEqualTo(OrderStatus.CANCELLED);
+        assertThat(paymentRepository.findById(payment.getId()).orElseThrow().getStatus())
+                .isEqualTo(PaymentStatus.FAILED);
+        assertThat(paymentRepository.findById(payment.getId()).orElseThrow().getRazorpayOrderId())
+                .isNull();
     }
 
     @Test
