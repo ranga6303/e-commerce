@@ -43,6 +43,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/actuator/**")
                         .access(new OperationalEndpointAuthorizationManager(operationalEndpointProperties))
+                        .requestMatchers("/internal/operations/**")
+                        .access(new OperatorEndpointAuthorizationManager(operationalEndpointProperties))
                         .requestMatchers("/api/v1/**").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(handler -> handler
@@ -60,8 +62,9 @@ public class SecurityConfig {
 
     @Bean
     JwtAuthenticationFilter jwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider,
-                                                     ProblemDetailWriter problemDetailWriter) {
-        return new JwtAuthenticationFilter(jwtTokenProvider, problemDetailWriter);
+                                                     ProblemDetailWriter problemDetailWriter,
+                                                     OperationalEndpointProperties operationalEndpointProperties) {
+        return new JwtAuthenticationFilter(jwtTokenProvider, problemDetailWriter, operationalEndpointProperties);
     }
 
     @Bean

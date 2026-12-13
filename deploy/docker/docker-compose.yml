@@ -20,6 +20,7 @@ services:
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET}
       JWT_SECRET: ${JWT_SECRET}
       ACTUATOR_TOKEN: ${ACTUATOR_TOKEN:?ACTUATOR_TOKEN must be set}
+      OPERATOR_TOKEN: ${OPERATOR_TOKEN:?OPERATOR_TOKEN must be set}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
     depends_on:
       mysql:
@@ -81,6 +82,10 @@ services:
     profiles: ["observability"]
     ports:
       - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    secrets:
+      - actuator_token
 
   grafana:
     image: grafana/grafana:13.3.1
@@ -96,3 +101,7 @@ volumes:
   redis_existing_data:
     external: true
     name: f0edbaba9d6fe86bc6716ab84f8a8c82ace1aa2c23982d692e0dab9496f10d55
+
+secrets:
+  actuator_token:
+    file: ${ACTUATOR_TOKEN_FILE:-../../.actuator-token}

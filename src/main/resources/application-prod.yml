@@ -33,3 +33,7 @@ logging:
 management:
   tracing:
     enabled: false
+
+app:
+  operational:
+    operator-token: ${OPERATOR_TOKEN}

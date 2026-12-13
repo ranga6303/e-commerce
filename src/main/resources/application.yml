@@ -86,6 +86,7 @@ management:
 app:
   operational:
     token: ${ACTUATOR_TOKEN:}
+    operator-token: ${OPERATOR_TOKEN:}
   rate-limit:
     product-requests-per-minute: ${RATE_LIMIT_PRODUCT_REQUESTS_PER_MINUTE:100}
     checkout-requests-per-minute: ${RATE_LIMIT_CHECKOUT_REQUESTS_PER_MINUTE:5}

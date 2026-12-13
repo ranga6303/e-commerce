@@ -66,4 +66,11 @@ class ActuatorSmokeTest {
                         .header("Authorization", "Bearer " + jwtTokenProvider.generateToken(UUID.randomUUID())))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void prometheusBearerTokenIsAcceptedWithoutAcceptingCustomerJwtAsOperationalToken() throws Exception {
+        mockMvc.perform(get("/actuator/prometheus")
+                        .header("Authorization", "Bearer test-operational-token"))
+                .andExpect(status().isOk());
+    }
 }

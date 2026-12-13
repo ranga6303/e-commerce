@@ -58,6 +58,8 @@ services:
       RAZORPAY_WEBHOOK_SECRET: performance_test_webhook
       RAZORPAY_API_URL: http://razorpay-mock:8080
       JWT_SECRET: performance_only_jwt_secret_must_be_longer_than_32_bytes
+      ACTUATOR_TOKEN: ${PERF_ACTUATOR_TOKEN:?PERF_ACTUATOR_TOKEN must be set}
+      OPERATOR_TOKEN: ${PERF_OPERATOR_TOKEN:?PERF_OPERATOR_TOKEN must be set}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://127.0.0.1:4318/v1/traces
     depends_on:
       mysql:

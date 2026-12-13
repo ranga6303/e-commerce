@@ -11,6 +11,7 @@ spring:
 app:
   operational:
     token: test-operational-token
+    operator-token: test-operator-token
   scheduling:
     enabled: false
   razorpay:

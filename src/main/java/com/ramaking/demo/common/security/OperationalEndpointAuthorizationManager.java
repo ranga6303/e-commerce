@@ -24,6 +24,12 @@ final class OperationalEndpointAuthorizationManager implements AuthorizationMana
         HttpServletRequest request = context.getRequest();
         String configured = properties.getToken();
         String supplied = request.getHeader(HEADER);
+        if ((supplied == null || supplied.isBlank()) && request.getHeader("Authorization") != null) {
+            String authorization = request.getHeader("Authorization");
+            if (authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
+                supplied = authorization.substring(7);
+            }
+        }
         boolean authorized = configured != null && !configured.isBlank()
                 && supplied != null
                 && MessageDigest.isEqual(configured.getBytes(StandardCharsets.UTF_8),

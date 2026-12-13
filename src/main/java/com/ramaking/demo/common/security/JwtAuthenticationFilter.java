@@ -15,6 +15,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,10 +27,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final ProblemDetailWriter problemDetailWriter;
+    private final OperationalEndpointProperties operationalEndpointProperties;
 
-    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider, ProblemDetailWriter problemDetailWriter) {
+    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider, ProblemDetailWriter problemDetailWriter,
+                                   OperationalEndpointProperties operationalEndpointProperties) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.problemDetailWriter = problemDetailWriter;
+        this.operationalEndpointProperties = operationalEndpointProperties;
     }
 
     @Override
@@ -37,6 +42,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     @NonNull FilterChain filterChain) throws ServletException, IOException {
         String header = request.getHeader(AUTHORIZATION);
         if (header == null || header.isBlank()) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+        // Prometheus uses a bearer token file for operational scraping. Leave that
+        // token to the actuator authorization manager instead of parsing it as a
+        // customer JWT; customer JWTs still fail the operational token comparison.
+        if (request.getRequestURI().startsWith("/actuator/")
+                && isOperationalBearerToken(header)) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -67,5 +80,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             SecurityContextHolder.clearContext();
             problemDetailWriter.write(response, ProblemDetailFactory.unauthorized(request, "Invalid or expired JWT"));
         }
+    }
+
+    private boolean isOperationalBearerToken(String header) {
+        String configured = operationalEndpointProperties.getToken();
+        String supplied = header.substring(BEARER_PREFIX.length()).trim();
+        return configured != null && !configured.isBlank()
+                && MessageDigest.isEqual(configured.getBytes(StandardCharsets.UTF_8),
+                supplied.getBytes(StandardCharsets.UTF_8));
     }
 }

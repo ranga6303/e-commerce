@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class OperationalEndpointProperties {
 
     private String token = "";
+    private String operatorToken = "";
 
     public String getToken() {
         return token;
@@ -13,5 +14,13 @@ public class OperationalEndpointProperties {
 
     public void setToken(String token) {
         this.token = token;
+    }
+
+    public String getOperatorToken() {
+        return operatorToken;
+    }
+
+    public void setOperatorToken(String operatorToken) {
+        this.operatorToken = operatorToken;
     }
 }
