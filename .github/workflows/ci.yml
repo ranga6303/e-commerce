@@ -57,3 +57,17 @@ jobs:
             target/failsafe-reports/**/*.dump*
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage-report-${{ github.run_id }}
+          path: |
+            target/site/jacoco/index.html
+            target/site/jacoco/jacoco.xml
+            target/site/jacoco/**/index.html
+            target/site/jacoco/**/jacoco-resources/**
+            target/site/jacoco/**/jacoco-sessions.html
+          if-no-files-found: ignore
+          retention-days: 7
