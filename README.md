@@ -84,6 +84,12 @@ docker build --file deploy/docker/Dockerfile --tag minimal-ecommerce-service:ci 
 
 If CI fails, inspect the failed step first, download the `test-reports-<run-id>` artifact, and compare Docker/Testcontainers availability, Flyway output, and the Surefire XML/text reports. Do not add production credentials to the workflow; integration tests use Testcontainers and WireMock with test-only configuration.
 
+## Performance testing
+
+Optional k6 workloads and a disposable MySQL/Redis/WireMock environment are in [`performance/`](performance/). They are deliberately excluded from Maven and CI push verification. Run `docker compose -p ecommerce-performance -f performance/docker-compose.yml up --build -d`, prepare the disposable product with `./performance/scripts/prepare-data.sh`, then select `smoke`, `normal`, `stress`, `spike`, or `sustained` with `K6_PROFILE`. Never point the workloads at a development or production service. The Batch F baseline, measured limits, virtual-thread audit, and outage probes are recorded in [`performance/results/batch-f-baseline.md`](performance/results/batch-f-baseline.md).
+
+Expected HTTP 429 responses and documented business rejections are separated from unexpected failures using the k6 `unexpected_status` metric. After checkout workloads, inspect disposable MySQL for negative stock, duplicate idempotency keys, and order/payment inconsistencies. Raw k6 summaries stay outside Git.
+
 For local coverage diagnosis, open the JaCoCo HTML report and review the module/package counters before adding tests. Prefer focused tests for uncovered financial transitions, compensation, reconciliation, inventory, rollback, authentication, idempotency, error handling, or background-processing branches. Do not add exclusions or tests whose only purpose is increasing a percentage.
 
 Recommended GitHub branch protection for `main`: require pull requests, require the `Verify and build image` status check, require branches to be up to date, require at least one review, and disable force pushes and branch deletion. These settings must be applied in GitHub because they cannot be verified from this empty remote.
