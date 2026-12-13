@@ -45,7 +45,9 @@ public class GatewayOrderReconciliationService {
         this.stockService = stockService;
     }
 
-    @Scheduled(fixedDelay = 60_000)
+    @Scheduled(
+            initialDelayString = "${app.scheduling.initial-delay:0}",
+            fixedDelayString = "${app.scheduling.gateway-reconciliation-delay:60000}")
     public void reconcileBatch() {
         for (Payment payment : paymentRepository.findByStatus(
                 PaymentStatus.GATEWAY_ORDER_PENDING, PageRequest.of(0, 50))) {

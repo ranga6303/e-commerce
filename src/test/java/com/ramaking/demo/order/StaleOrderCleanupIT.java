@@ -25,6 +25,10 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import java.util.UUID;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.argThat;
@@ -118,6 +122,96 @@ class StaleOrderCleanupIT {
         assertThat(productRepository.findById(firstProductId).orElseThrow().getStockQuantity()).isEqualTo(6);
         assertThat(productRepository.findById(failedProductId).orElseThrow().getStockQuantity()).isEqualTo(6);
         assertThat(productRepository.findById(lastProductId).orElseThrow().getStockQuantity()).isEqualTo(6);
+    }
+
+    @Test
+    void preservesNonExpiredPaidAndAlreadyCancelledOrders() {
+        UUID customerId = UUID.randomUUID();
+        Customer customer = new Customer("Preserved Cleanup Customer", "preserved-" + customerId + "@example.test",
+                "hash", "Address");
+        customer.setId(customerId);
+        customerRepository.save(customer);
+        UUID productId = UUID.randomUUID();
+        saveProduct(productId, "Preserved Product");
+
+        CleanupFixture current = saveExpiredOrder(customerId, productId, "current", 29);
+        Order paid = new Order(customerId, 1_000L, "Address", "paid-preserved");
+        paid.addItem(new OrderItem(paid, productId, "Product", 1, 1_000L));
+        paid.markPaid();
+        orderRepository.save(paid);
+        Payment paidPayment = new Payment(paid, 1_000L);
+        paidPayment.capture("paid-payment", "paid-event");
+        paymentRepository.save(paidPayment);
+
+        Order cancelled = new Order(customerId, 1_000L, "Address", "cancelled-preserved");
+        cancelled.addItem(new OrderItem(cancelled, productId, "Product", 1, 1_000L));
+        cancelled.cancel();
+        orderRepository.save(cancelled);
+        Payment cancelledPayment = new Payment(cancelled, 1_000L);
+        cancelledPayment.markFailed("cancelled-event");
+        paymentRepository.save(cancelledPayment);
+
+        cleanupJob.cancelExpiredOrders();
+
+        assertPending(current);
+        assertThat(orderRepository.findById(paid.getId()).orElseThrow().getStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(orderRepository.findById(cancelled.getId()).orElseThrow().getStatus())
+                .isEqualTo(OrderStatus.CANCELLED);
+        assertThat(productRepository.findById(productId).orElseThrow().getStockQuantity()).isEqualTo(5);
+    }
+
+    @Test
+    void processesExactlyTheConfiguredBatchBoundaryAcrossRepeatedRuns() {
+        UUID customerId = UUID.randomUUID();
+        Customer customer = new Customer("Boundary Cleanup Customer", "boundary-" + customerId + "@example.test",
+                "hash", "Address");
+        customer.setId(customerId);
+        customerRepository.save(customer);
+        UUID productId = UUID.randomUUID();
+        Product product = new Product("Boundary Product", "Test", 1_000L, 0, true);
+        product.setId(productId);
+        productRepository.save(product);
+
+        List<CleanupFixture> fixtures = java.util.stream.IntStream.range(0, 51)
+                .mapToObj(index -> saveExpiredOrder(customerId, productId, "boundary-" + index, 31))
+                .toList();
+
+        cleanupJob.cancelExpiredOrders();
+        assertThat(fixtures.stream()
+                .filter(fixture -> orderRepository.findById(fixture.order().getId()).orElseThrow()
+                        .getStatus() == OrderStatus.CANCELLED)
+                .count()).isEqualTo(50);
+        assertThat(productRepository.findById(productId).orElseThrow().getStockQuantity()).isEqualTo(50);
+
+        cleanupJob.cancelExpiredOrders();
+        assertThat(productRepository.findById(productId).orElseThrow().getStockQuantity()).isEqualTo(51);
+        assertThat(fixtures).allSatisfy(fixture -> assertThat(
+                orderRepository.findById(fixture.order().getId()).orElseThrow().getStatus())
+                .isEqualTo(OrderStatus.CANCELLED));
+    }
+
+    @Test
+    void concurrentCleanupWorkersReleaseStockOnlyOnce() throws Exception {
+        UUID customerId = UUID.randomUUID();
+        Customer customer = new Customer("Concurrent Cleanup Customer", "concurrent-" + customerId + "@example.test",
+                "hash", "Address");
+        customer.setId(customerId);
+        customerRepository.save(customer);
+        UUID productId = UUID.randomUUID();
+        saveProduct(productId, "Concurrent Product");
+        CleanupFixture fixture = saveExpiredOrder(customerId, productId, "concurrent", 31);
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> first = executor.submit(cleanupJob::cancelExpiredOrders);
+            Future<?> second = executor.submit(cleanupJob::cancelExpiredOrders);
+            first.get();
+            second.get();
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertCancelled(fixture, productId);
     }
 
     private void saveProduct(UUID productId, String title) {

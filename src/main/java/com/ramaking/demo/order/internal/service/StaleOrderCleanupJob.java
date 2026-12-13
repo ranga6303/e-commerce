@@ -26,7 +26,9 @@ public class StaleOrderCleanupJob {
         this.cancellationService = cancellationService;
     }
 
-    @Scheduled(fixedDelay = 300_000)
+    @Scheduled(
+            initialDelayString = "${app.scheduling.initial-delay:0}",
+            fixedDelayString = "${app.scheduling.stale-order-cleanup-delay:300000}")
     public void cancelExpiredOrders() {
         for (Order order : orderRepository.findExpiredPendingOrders(
                 OrderStatus.PENDING_PAYMENT, Instant.now().minusSeconds(30 * 60), PageRequest.of(0, 50))) {

@@ -59,6 +59,10 @@ Run the complete verification gate:
 
 Tests use the locally cached `mysql:8.4` and `redis:7.4-alpine` images through singleton Testcontainers.
 
+Rate limiting uses Redis-backed Bucket4j buckets. Product requests are keyed by client IP and checkout requests by the authenticated identity; production defaults are 100 and 5 requests per one-minute refill period respectively. Redis connectivity is required at startup, so an unavailable Redis instance fails application startup rather than silently bypassing the limit. The test suite overrides only the refill period and capacities in its dedicated rate-limit context.
+
+Scheduled stale-order cleanup and gateway reconciliation are disabled by the normal `test` profile to keep fixture cleanup isolated. `ScheduledBackgroundProcessingIT` enables the real Spring scheduler with short test-only intervals, verifies execution against MySQL/Redis Testcontainers, and explicitly stops those scheduler tasks after the class. Production defaults remain five-minute stale cleanup and one-minute gateway reconciliation. Expired inconclusive gateway lookups remain manual-review cases and do not release reserved inventory.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on pushes and pull requests targeting `main`, or manually through `workflow_dispatch`. It uses a GitHub-hosted Ubuntu 24.04 runner, Temurin JDK 25, Maven dependency caching, Docker for MySQL/Redis Testcontainers, and the single command `./mvnw -B -ntp verify`. Surefire includes unit, integration, architecture, WireMock, and Testcontainers tests; Failsafe is not configured. The job then builds the existing `deploy/docker/Dockerfile` locally without publishing the image.
@@ -95,7 +99,7 @@ Recommended GitHub branch protection for `main`: require pull requests, require 
 | GET | `/actuator/health` | Public | Health status |
 | GET | `/actuator/prometheus` | Public | Prometheus metrics |
 
-Errors use RFC 7807 `ProblemDetail`. Stock conflicts return HTTP 409 with code `INSUFFICIENT_STOCK`; confirmed upstream Razorpay rejections return HTTP 502 after compensation. Razorpay checkout uses a centralized 10-second operation timeout and an 11-second bounded checkout deadline; ambiguous outcomes are persisted for reconciliation and are not retried.
+Errors use RFC 7807 `ProblemDetail`. Validation, malformed JSON, missing headers, unsupported methods, and unsupported content types have stable error codes and sanitized details; trace IDs are included when available. Stock conflicts return HTTP 409 with code `INSUFFICIENT_STOCK`; rate-limit breaches return HTTP 429 with `RATE_LIMIT_EXCEEDED` and `Retry-After`; confirmed upstream Razorpay rejections return HTTP 502 after compensation. Razorpay checkout uses a centralized 10-second operation timeout and an 11-second bounded checkout deadline; ambiguous outcomes are persisted for reconciliation and are not retried.
 
 ## Production notes
 
