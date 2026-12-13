@@ -1,0 +1,8 @@
+{
+  "request": { "method": "GET", "urlPath": "/v1/orders" },
+  "response": {
+    "status": 200,
+    "jsonBody": { "items": [] },
+    "headers": { "Content-Type": "application/json" }
+  }
+}

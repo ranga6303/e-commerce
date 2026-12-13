@@ -1,0 +1,8 @@
+{
+  "request": { "method": "POST", "urlPath": "/v1/orders" },
+  "response": {
+    "status": 200,
+    "body": "{\"id\":\"perf_{{jsonPath request.body '$.receipt'}}\"}",
+    "headers": { "Content-Type": "application/json" }
+  }
+}
