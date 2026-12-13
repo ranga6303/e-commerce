@@ -19,8 +19,6 @@ jobs:
     name: Verify and build image
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      MAVEN_OPTS: -Dnet.bytebuddy.experimental=true
 
     steps:
       - name: Check out source
