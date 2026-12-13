@@ -21,7 +21,7 @@ Implementation package root: `com.ramaking.demo`.
 ## 3. Razorpay Webhook Security & Local Sandbox Testing
 * **Spring Security Permit:** `/api/v1/webhooks/razorpay` MUST be permitted without JWT authentication (`permitAll()`), because Razorpay calls it server-to-server using `X-Razorpay-Signature` HMAC verification instead of a user JWT.
 * **CSRF Disabled:** Disable CSRF on `/api/v1/**` since the API is stateless JWT + HMAC webhook-based.
-* **Actuator Exposure:** `/actuator/health` is public for liveness checks; all other exposed Actuator endpoints require authentication.
+* **Actuator Exposure:** `/actuator/health` is public for liveness checks; all other exposed Actuator endpoints require the deployment-only `ACTUATOR_TOKEN` in `X-Operational-Token`, independent of customer JWTs.
 * **Local Tunneling:** When testing real Razorpay Sandbox webhooks locally, expose port `8080` using `ngrok http 8080` (or Cloudflare Tunnel) and register `https://<tunnel-url>/api/v1/webhooks/razorpay` in the Razorpay Test Mode Dashboard.
 
 ### P2 implementation review

@@ -5,12 +5,13 @@ confirmed defects from risks that require deployment-stage decisions.
 
 ## Resolved findings
 
-### Medium — unauthenticated operational metrics
+### Resolved — operational metrics exposed to customer JWTs
 
-The security chain previously ended with `anyRequest().permitAll()`, which made
-all exposed Actuator endpoints public. Health remains public for liveness
-checks; all other exposed Actuator endpoints now require authentication. The
-regression is covered by `ActuatorSmokeTest`.
+The Actuator boundary now leaves only `/actuator/health` public. Metrics and
+Prometheus require the deployment-only `ACTUATOR_TOKEN` in
+`X-Operational-Token`; an ordinary customer JWT is rejected. This avoids
+creating an administrator identity system while keeping legitimate monitoring
+access possible. The regression is covered by `ActuatorSmokeTest`.
 
 No confirmed Modulith boundary violation, external HTTP call inside a database
 transaction, lock-order violation, unsafe polymorphic deserialization, or
@@ -27,13 +28,14 @@ unsecured administrative endpoints are not approved. Before production,
 operators need an authenticated, audited reconciliation procedure or an
 approved administrative control plane.
 
-### Medium — cart semantics around checkout are unspecified
+### Resolved — cart semantics around checkout
 
-`OrderPaidEvent` carries the customer identity rather than an item-level cart
-snapshot. Items added after checkout may therefore be affected by the existing
-asynchronous cleanup semantics. The options are to define snapshot semantics,
-version cart contents, or explicitly accept customer-level cleanup. No behavior
-was invented during this audit.
+Checkout now persists an immutable cart-item ID/version/quantity snapshot on
+each order item. The paid-order listener consumes only unchanged snapshot rows;
+items added later, removed and re-added items, and quantities changed after
+checkout are preserved. Cleanup is idempotent and failed/cancelled orders do
+not consume cart rows. V6 adds the nullable snapshot columns without changing
+previous migrations.
 
 ### Medium — rate-limit identity depends on the servlet remote address
 
@@ -60,35 +62,57 @@ a deployment/server configuration requirement.
   configuration was found.
 - The production image runs as UID 10001 and contains no application source,
   `.env` file or development volume.
-- The resolved runtime Maven tree completed successfully with no duplicate
-  runtime artifacts identified by inspection. No dependency was upgraded solely
-  to remove a warning.
+- Trivy identified two high-severity Spring Boot Actuator CVEs in 3.4.0;
+  Spring Boot was upgraded to 3.5.12, the first version reported by the
+  scanner as fixed. The image scan is performed from a Docker-saved tarball,
+  not through a privileged scanner container.
 - Dependabot monitoring is configured for Maven and GitHub Actions. CodeQL,
-  Gitleaks, Trivy and OWASP ZAP were evaluated but not executed locally because
-  their binaries/actions are not available in this environment. No finding is
-  claimed from an unavailable scanner. CodeQL and container scanning should be
-  enabled in GitHub after confirming repository-plan policy and approved pinned
-  action revisions.
+  Gitleaks, Trivy and OWASP ZAP require the results below; no unavailable
+  scanner is represented as passed.
+
+### Scanner evidence and limitations
+
+- Gitleaks `v8.24.2` ran against reachable history in a disposable container
+  and found one historical `generic-api-key` match in tracked generated
+  `app.log` (commit `a6de769`). The value is intentionally not reproduced.
+  The file must be removed from tracking; history rewriting requires explicit
+  approval because the remote is no longer empty.
+- Trivy `0.58.1` filesystem scanning found and prompted the Spring Boot fix
+  above and one low Dockerfile recommendation for a `HEALTHCHECK`; the latter
+  is accepted because the minimal runtime image has no HTTP probe utility.
+  Trivy emitted a non-fatal cloud-policy parser warning. Dependency scanning
+  and image scanning must be recorded from their executed outputs; no clean
+  result is claimed here without that run.
+- CodeQL and ZAP were not silently skipped: local binaries/actions are not
+  available in this environment. CodeQL requires a GitHub workflow and plan
+  check; ZAP requires the disposable profile to be running. Their status is
+  unverified, not passed.
 
 ## Runtime and observability
 
 The Actuator exposure is `health,info,metrics,prometheus`; only health is
-public. Structured JSON logging, trace IDs, HTTP metrics, JVM metrics and Hikari
-metrics are present. Payment reconciliation, compensation recovery and event
-publication failures are logged with identifiers and stack traces for operators.
+public and operational endpoints require `ACTUATOR_TOKEN`. Structured JSON
+logging, trace IDs, HTTP metrics, JVM metrics and Hikari metrics are present.
+Payment reconciliation, compensation recovery and event publication failures
+are logged with identifiers and stack traces for operators. A bounded periodic
+job resubmits incomplete Modulith publications and records run/failure metrics;
+listeners remain idempotent.
 
 The previous JFR recording observed zero virtual-thread events. That does not
 prove virtual threads are disabled: the recording was taken from a runtime
 without request/listener-specific thread instrumentation, and the workload may
-have exercised platform-backed execution paths. The configuration flag is
-enabled, but definitive per-path runtime evidence remains outstanding. No
-permanent thread-model change was made.
+have exercised platform-backed execution paths. Direct listener evidence now
+shows the Spring Modulith listener running on a virtual thread. HTTP, scheduler,
+Razorpay and custom-executor path-specific checks remain deployment/runtime
+diagnostics rather than claims inferred from YAML. No permanent thread-model
+change was made.
 
 ## Coverage and mutation testing
 
 The prior JaCoCo baseline was 88.55% line and 65.23% branch coverage across
-115 passing tests. After the targeted security change, the report is 88.57%
-line and 65.45% branch coverage across 116 passing tests.
+115 passing tests. The final local report after the G.1 changes is 88.92% line
+coverage (1,204/1,354) and 66.09% branch coverage (308/466) across 119 passing
+tests.
 PIT mutation testing was not executed: the local PIT tool is unavailable and
 unrestricted mutation testing would be inappropriate for this integration-test
 suite. A future targeted run should cover payment, checkout, inventory and
@@ -113,7 +137,8 @@ confirmed.
 
 ## Verification status
 
-Targeted Actuator and customer authorization tests passed. Full Maven
-verification passed with 116 tests, architecture checks, Flyway validation,
-JaCoCo reporting, packaging and the `batch-g` Docker build. This is a local
-assessment; no deployment or remote security scan has been claimed.
+Targeted Actuator, checkout, paid-event, concurrency and Flyway tests passed.
+The final local Maven verification passed with 119 tests, architecture checks,
+Flyway validation through V6, JaCoCo reporting, packaging and the `batch-g1`
+Docker build. This is a local assessment; no deployment or remote security
+scan is claimed.
