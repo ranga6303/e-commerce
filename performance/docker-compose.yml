@@ -1,0 +1,66 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ecommerce
+      MYSQL_USER: performance_user
+      MYSQL_PASSWORD: performance_password
+      MYSQL_ROOT_PASSWORD: performance_root_password
+    ports:
+      - "13306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "16379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  razorpay-mock:
+    image: wiremock/wiremock:3.9.1
+    command: ["--global-response-templating"]
+    ports:
+      - "18081:8080"
+    volumes:
+      - ./wiremock:/home/wiremock:ro
+
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile
+    ports:
+      - "18080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ecommerce
+      MYSQL_USER: performance_user
+      MYSQL_PASSWORD: performance_password
+      MYSQL_ROOT_USER: root
+      MYSQL_ROOT_PASSWORD: performance_root_password
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      RATE_LIMIT_PRODUCT_REQUESTS_PER_MINUTE: ${PERF_PRODUCT_RATE_LIMIT:-100000}
+      RATE_LIMIT_CHECKOUT_REQUESTS_PER_MINUTE: ${PERF_CHECKOUT_RATE_LIMIT:-100000}
+      RAZORPAY_KEY_ID: performance_test_key
+      RAZORPAY_KEY_SECRET: performance_test_secret
+      RAZORPAY_WEBHOOK_SECRET: performance_test_webhook
+      RAZORPAY_API_URL: http://razorpay-mock:8080
+      JWT_SECRET: performance_only_jwt_secret_must_be_longer_than_32_bytes
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://127.0.0.1:4318/v1/traces
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      razorpay-mock:
+        condition: service_started
