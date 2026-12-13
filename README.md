@@ -59,6 +59,8 @@ Run the complete verification gate:
 
 Tests use the locally cached `mysql:8.4` and `redis:7.4-alpine` images through singleton Testcontainers.
 
+Flyway compatibility is exercised by `FlywayMigrationIT` against MySQL 8.4. It migrates empty, V1, and V2 schemas through V5 plus the repeatable seed migration, validates checksums, preserves representative historical records, and verifies the V3/V4/V5 constraints and indexes. The applied migrations are not modified by these tests.
+
 Rate limiting uses Redis-backed Bucket4j buckets. Product requests are keyed by client IP and checkout requests by the authenticated identity; production defaults are 100 and 5 requests per one-minute refill period respectively. Redis connectivity is required at startup, so an unavailable Redis instance fails application startup rather than silently bypassing the limit. The test suite overrides only the refill period and capacities in its dedicated rate-limit context.
 
 Scheduled stale-order cleanup and gateway reconciliation are disabled by the normal `test` profile to keep fixture cleanup isolated. `ScheduledBackgroundProcessingIT` enables the real Spring scheduler with short test-only intervals, verifies execution against MySQL/Redis Testcontainers, and explicitly stops those scheduler tasks after the class. Production defaults remain five-minute stale cleanup and one-minute gateway reconciliation. Expired inconclusive gateway lookups remain manual-review cases and do not release reserved inventory.
@@ -67,7 +69,7 @@ Scheduled stale-order cleanup and gateway reconciliation are disabled by the nor
 
 `.github/workflows/ci.yml` runs on pushes and pull requests targeting `main`, or manually through `workflow_dispatch`. It uses a GitHub-hosted Ubuntu 24.04 runner, Temurin JDK 25, Maven dependency caching, Docker for MySQL/Redis Testcontainers, and the single command `./mvnw -B -ntp verify`. Surefire includes unit, integration, architecture, WireMock, and Testcontainers tests; Failsafe is not configured. The job then builds the existing `deploy/docker/Dockerfile` locally without publishing the image.
 
-Test reports are uploaded as the `test-reports-<run-id>` artifact for seven days, including when verification fails. The workflow uploads only Surefire/Failsafe reports and dumps; it does not upload environment files, credentials, database dumps, or application configuration.
+Test reports are uploaded as the `test-reports-<run-id>` artifact for seven days, including when verification fails. JaCoCo HTML/XML reports are uploaded separately as `coverage-report-<run-id>`; locally they are available at `target/site/jacoco/index.html` and `target/site/jacoco/jacoco.xml`. Coverage is measured across the single Maven test execution and currently has no enforcement threshold. The workflow uploads only test/coverage reports and dumps; it does not upload environment files, credentials, database dumps, or application configuration.
 
 For a local CI-equivalent run, ensure Docker is available, use the test profile’s dummy credentials, and run:
 
@@ -79,6 +81,8 @@ docker build --file deploy/docker/Dockerfile --tag minimal-ecommerce-service:ci 
 ```
 
 If CI fails, inspect the failed step first, download the `test-reports-<run-id>` artifact, and compare Docker/Testcontainers availability, Flyway output, and the Surefire XML/text reports. Do not add production credentials to the workflow; integration tests use Testcontainers and WireMock with test-only configuration.
+
+For local coverage diagnosis, open the JaCoCo HTML report and review the module/package counters before adding tests. Prefer focused tests for uncovered financial transitions, compensation, reconciliation, inventory, rollback, authentication, idempotency, error handling, or background-processing branches. Do not add exclusions or tests whose only purpose is increasing a percentage.
 
 Recommended GitHub branch protection for `main`: require pull requests, require the `Verify and build image` status check, require branches to be up to date, require at least one review, and disable force pushes and branch deletion. These settings must be applied in GitHub because they cannot be verified from this empty remote.
 
