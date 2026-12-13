@@ -18,9 +18,11 @@ import com.ramaking.demo.order.api.OrderDto;
 import com.ramaking.demo.order.internal.entity.OrderStatus;
 import com.ramaking.demo.order.internal.repository.OrderRepository;
 import com.ramaking.demo.order.internal.repository.PaymentRepository;
+import com.ramaking.demo.order.internal.repository.FinancialReconciliationAuditRepository;
 import com.ramaking.demo.order.internal.entity.PaymentStatus;
 import com.ramaking.demo.order.internal.service.GatewayOrderReconciliationService;
 import com.ramaking.demo.order.internal.service.CheckoutTransactionService;
+import com.ramaking.demo.order.internal.service.ManualFinancialReconciliationService;
 import com.ramaking.demo.order.internal.service.OrderService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -69,6 +71,8 @@ class CheckoutIT {
     @Autowired ProductRepository productRepository;
     @Autowired GatewayOrderReconciliationService reconciliationService;
     @Autowired CheckoutTransactionService checkoutTransactions;
+    @Autowired ManualFinancialReconciliationService manualReconciliationService;
+    @Autowired FinancialReconciliationAuditRepository reconciliationAuditRepository;
     @Autowired JdbcTemplate jdbcTemplate;
 
     @MockBean CartServiceImpl cartService;
@@ -373,5 +377,52 @@ class CheckoutIT {
         assertThat(paymentRepository.findById(payment.getId()).orElseThrow().getStatus())
                 .isEqualTo(PaymentStatus.GATEWAY_ORDER_MANUAL_REVIEW);
         verify(stockService, never()).releaseStock(any());
+    }
+
+    @Test
+    void manualReconciliationRequiresGatewayEvidenceAndAuditsAnIdempotentAttachment() {
+        when(paymentGateway.createGatewayOrder(anyLong(), any()))
+                .thenReturn(CompletableFuture.failedFuture(
+                        new PaymentGateway.GatewayAmbiguousException("timeout", null)));
+        assertThatThrownBy(() -> orderService.initiateCheckout(customerId, "idem-operator", "Address"))
+                .isInstanceOf(RuntimeException.class);
+        var order = orderRepository.findByCustomerIdAndIdempotencyKey(customerId, "idem-operator").orElseThrow();
+        var payment = paymentRepository.findByOrderId(order.getId()).orElseThrow();
+        when(paymentGateway.findGatewayOrderByReceipt(payment.getGatewayReceipt()))
+                .thenReturn(CompletableFuture.completedFuture(PaymentGateway.GatewayOrderLookup.found(
+                        new PaymentGateway.GatewayOrder("verified-gateway-order", payment.getAmountInPaise(), "INR"))));
+
+        var first = manualReconciliationService.attachVerifiedGatewayOrder(payment.getId(), "operator-42",
+                "Verified provider order in the gateway dashboard", "reconcile-1");
+        var second = manualReconciliationService.attachVerifiedGatewayOrder(payment.getId(), "operator-42",
+                "Repeated request", "reconcile-1");
+
+        assertThat(first.getId()).isEqualTo(second.getId());
+        assertThat(first.getOperatorId()).isEqualTo("operator-42");
+        assertThat(first.getAction()).isEqualTo("ATTACH_VERIFIED_GATEWAY_ORDER");
+        assertThat(paymentRepository.findById(payment.getId()).orElseThrow().getRazorpayOrderId())
+                .isEqualTo("verified-gateway-order");
+        assertThat(reconciliationAuditRepository.findByPaymentIdAndIdempotencyKey(payment.getId(), "reconcile-1"))
+                .isPresent();
+    }
+
+    @Test
+    void manualReconciliationRejectsMismatchedGatewayEvidence() {
+        when(paymentGateway.createGatewayOrder(anyLong(), any()))
+                .thenReturn(CompletableFuture.failedFuture(
+                        new PaymentGateway.GatewayAmbiguousException("timeout", null)));
+        assertThatThrownBy(() -> orderService.initiateCheckout(customerId, "idem-operator-mismatch", "Address"))
+                .isInstanceOf(RuntimeException.class);
+        var order = orderRepository.findByCustomerIdAndIdempotencyKey(customerId, "idem-operator-mismatch")
+                .orElseThrow();
+        var payment = paymentRepository.findByOrderId(order.getId()).orElseThrow();
+        when(paymentGateway.findGatewayOrderByReceipt(payment.getGatewayReceipt()))
+                .thenReturn(CompletableFuture.completedFuture(PaymentGateway.GatewayOrderLookup.found(
+                        new PaymentGateway.GatewayOrder("wrong-gateway-order", payment.getAmountInPaise() - 1, "INR"))));
+
+        assertThatThrownBy(() -> manualReconciliationService.attachVerifiedGatewayOrder(payment.getId(),
+                "operator-42", "Evidence mismatch", "reconcile-mismatch"))
+                .isInstanceOf(com.ramaking.demo.common.exception.BadRequestException.class);
+        assertThat(paymentRepository.findById(payment.getId()).orElseThrow().getRazorpayOrderId()).isNull();
     }
 }
