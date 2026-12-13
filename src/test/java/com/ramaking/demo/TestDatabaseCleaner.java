@@ -25,6 +25,10 @@ public final class TestDatabaseCleaner {
         jdbcTemplate.update("DELETE FROM event_publication_archive");
         jdbcTemplate.update("DELETE FROM financial_reconciliation_audit");
         jdbcTemplate.update("DELETE FROM paid_order_cart_consumption");
+        jdbcTemplate.update("DELETE FROM email_outbox");
+        jdbcTemplate.update("DELETE FROM email_verification_tokens");
+        jdbcTemplate.update("DELETE FROM password_reset_tokens");
+        jdbcTemplate.update("DELETE FROM auth_sessions");
         jdbcTemplate.update("DELETE FROM payments");
         jdbcTemplate.update("DELETE FROM order_items");
         jdbcTemplate.update("DELETE FROM orders");

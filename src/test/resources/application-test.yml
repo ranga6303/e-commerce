@@ -9,6 +9,8 @@ spring:
         useAffectedRows: true
 
 app:
+  rate-limit:
+    auth-requests-per-minute: 100000
   operational:
     token: test-operational-token
     operator-token: test-operator-token
@@ -29,3 +31,7 @@ app:
   jwt:
     secret: dummy_jwt_secret_for_testing_purposes_only_must_be_long_enough
     expiry-minutes: 60
+  authentication:
+    secure-cookie: false
+  email:
+    public-base-url: http://localhost:8080

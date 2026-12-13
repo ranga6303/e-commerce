@@ -8,6 +8,8 @@ import com.ramaking.demo.catalog.internal.repository.ProductRepository;
 import com.ramaking.demo.customer.internal.entity.Customer;
 import com.ramaking.demo.customer.internal.repository.CustomerRepository;
 import com.ramaking.demo.common.security.JwtTokenProvider;
+import com.ramaking.demo.common.security.JwtProperties;
+import com.ramaking.demo.customer.internal.service.EmailBodyProtector;
 import com.ramaking.demo.integration.razorpay.PaymentGateway;
 import com.ramaking.demo.order.internal.entity.Order;
 import com.ramaking.demo.order.internal.repository.OrderRepository;
@@ -34,6 +36,7 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import jakarta.servlet.http.Cookie;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -64,6 +67,7 @@ class CustomerSecurityIT {
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired JwtTokenProvider jwtTokenProvider;
+    @Autowired JwtProperties jwtProperties;
     @Autowired ObjectMapper objectMapper;
 
     @MockBean PaymentGateway paymentGateway;
@@ -113,6 +117,54 @@ class CustomerSecurityIT {
         String token = objectMapper.readTree(body).get("token").asText();
         mockMvc.perform(get("/api/v1/cart").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void registrationVerificationRefreshRotationAndLogoutAreEnforced() throws Exception {
+        String email = "new-" + UUID.randomUUID() + "@example.test";
+        String registration = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"name\":\"New Customer\",\"email\":\"" + email
+                                + "\",\"password\":\"password123\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.verificationRequired").value(true))
+                .andReturn().getResponse().getContentAsString();
+        UUID customerId = UUID.fromString(objectMapper.readTree(registration).get("customerId").asText());
+
+        mockMvc.perform(post("/api/v1/auth/login").contentType(APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\"}"))
+                .andExpect(status().isUnauthorized());
+
+        String link = jdbcTemplate.queryForObject(
+                "SELECT body FROM email_outbox WHERE recipient = ? ORDER BY created_at DESC LIMIT 1",
+                String.class, email);
+        String message = new EmailBodyProtector(jwtProperties).decrypt(link);
+        String verificationToken = message.substring(message.indexOf("token=") + 6);
+        mockMvc.perform(post("/api/v1/auth/verify-email").contentType(APPLICATION_JSON)
+                        .content("{\"token\":\"" + verificationToken + "\"}"))
+                .andExpect(status().isOk());
+
+        var login = mockMvc.perform(post("/api/v1/auth/login").contentType(APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.containsString("HttpOnly")))
+                .andReturn();
+        String access = objectMapper.readTree(login.getResponse().getContentAsString()).get("token").asText();
+        String refresh = login.getResponse().getCookie("refresh_token").getValue();
+
+        var rotated = mockMvc.perform(post("/api/v1/auth/refresh").cookie(new Cookie("refresh_token", refresh)))
+                .andExpect(status().isOk()).andReturn();
+        String rotatedAccess = objectMapper.readTree(rotated.getResponse().getContentAsString()).get("token").asText();
+        assertThat(rotatedAccess).isNotEqualTo(access);
+
+        mockMvc.perform(post("/api/v1/auth/logout").header("Authorization", "Bearer " + rotatedAccess)
+                        .cookie(new Cookie("refresh_token", rotated.getResponse().getCookie("refresh_token").getValue())))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/cart").header("Authorization", "Bearer " + rotatedAccess))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/auth/refresh").cookie(new Cookie("refresh_token", refresh)))
+                .andExpect(status().isUnauthorized());
+        assertThat(customerRepository.findById(customerId).orElseThrow().isEmailVerified()).isTrue();
     }
 
     @Test
@@ -293,6 +345,7 @@ class CustomerSecurityIT {
     private Customer saveCustomer(String email, String password) {
         Customer customer = new Customer(email.substring(0, email.indexOf('@')), email,
                 passwordEncoder.encode(password), "Address");
+        customer.markEmailVerified();
         customer.setId(UUID.randomUUID());
         return customerRepository.save(customer);
     }

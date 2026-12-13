@@ -18,7 +18,7 @@ import static org.mockito.Mockito.when;
 class CustomerAuthServiceTest {
 
     @Test
-    void registerHashesPasswordAndReturnsJwt() {
+    void registerHashesPasswordAndRequiresEmailVerification() {
         CustomerRepository repository = mock(CustomerRepository.class);
         PasswordEncoder encoder = mock(PasswordEncoder.class);
         JwtTokenProvider tokens = mock(JwtTokenProvider.class);
@@ -30,12 +30,11 @@ class CustomerAuthServiceTest {
             customer.setId(id);
             return customer;
         });
-        when(tokens.generateToken(id)).thenReturn("jwt-token");
 
         var response = new CustomerAuthService(repository, encoder, tokens)
                 .register(" Person ", "PERSON@example.com", "password123", null);
 
-        assertThat(response.token()).isEqualTo("jwt-token");
+        assertThat(response.token()).isNull();
         assertThat(response.customerId()).isEqualTo(id);
     }
 }
