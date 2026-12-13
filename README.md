@@ -65,6 +65,8 @@ Rate limiting uses Redis-backed Bucket4j buckets. Product requests are keyed by 
 
 Scheduled stale-order cleanup and gateway reconciliation are disabled by the normal `test` profile to keep fixture cleanup isolated. `ScheduledBackgroundProcessingIT` enables the real Spring scheduler with short test-only intervals, verifies execution against MySQL/Redis Testcontainers, and explicitly stops those scheduler tasks after the class. Production defaults remain five-minute stale cleanup and one-minute gateway reconciliation. Expired inconclusive gateway lookups remain manual-review cases and do not release reserved inventory.
 
+Resilience and manual-review procedures are documented in [`docs/06-resilience-and-recovery.md`](docs/06-resilience-and-recovery.md). Confirmed checkout compensation failures enter durable recovery and are retried transactionally; ambiguous gateway creation remains receipt-based reconciliation, and late captures do not trigger automatic refunds.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on pushes and pull requests targeting `main`, or manually through `workflow_dispatch`. It uses a GitHub-hosted Ubuntu 24.04 runner, Temurin JDK 25, Maven dependency caching, Docker for MySQL/Redis Testcontainers, and the single command `./mvnw -B -ntp verify`. Surefire includes unit, integration, architecture, WireMock, and Testcontainers tests; Failsafe is not configured. The job then builds the existing `deploy/docker/Dockerfile` locally without publishing the image.
