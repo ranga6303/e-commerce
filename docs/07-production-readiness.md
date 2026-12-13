@@ -19,14 +19,14 @@ cross-customer data-access defect was found in the read-only audit.
 
 ## Accepted risks and decisions
 
-### High — manual financial reconciliation remains operator-only
+### Resolved with bounded scope — manual financial reconciliation
 
-Ambiguous gateway outcomes, late captures, failed compensation and incomplete
-event publications have durable states and recovery jobs, but there is no
-administrative resolution endpoint. This is intentional: automatic refunds and
-unsecured administrative endpoints are not approved. Before production,
-operators need an authenticated, audited reconciliation procedure or an
-approved administrative control plane.
+`POST /internal/operations/payments/{paymentId}/gateway-order` accepts only
+provider-verified gateway evidence and requires a separate operator token,
+operator identity, reason, and idempotency key. Each accepted operation is
+audited. It cannot mark captures, issue refunds, release inventory, or bypass
+state validation. Late captures and unresolved inventory still require a
+deployment-stage operator workflow with provider evidence.
 
 ### Resolved — cart semantics around checkout
 
@@ -94,28 +94,31 @@ a deployment/server configuration requirement.
 ## Runtime and observability
 
 The Actuator exposure is `health,info,metrics,prometheus`; only health is
-public and operational endpoints require `ACTUATOR_TOKEN`. Structured JSON
+public and operational endpoints require `ACTUATOR_TOKEN`. Prometheus uses a
+runtime `bearer_token_file` from a Compose secret and sends the token as a
+Bearer credential. Structured JSON
 logging, trace IDs, HTTP metrics, JVM metrics and Hikari metrics are present.
 Payment reconciliation, compensation recovery and event publication failures
 are logged with identifiers and stack traces for operators. A bounded periodic
 job resubmits incomplete Modulith publications and records run/failure metrics;
-listeners remain idempotent.
+listeners remain idempotent. Paid-order cart consumption also has a durable
+per-order guard for concurrent resubmission safety.
 
 The previous JFR recording observed zero virtual-thread events. That does not
 prove virtual threads are disabled: the recording was taken from a runtime
 without request/listener-specific thread instrumentation, and the workload may
-have exercised platform-backed execution paths. Direct listener evidence now
-shows the Spring Modulith listener running on a virtual thread. HTTP, scheduler,
-Razorpay and custom-executor path-specific checks remain deployment/runtime
-diagnostics rather than claims inferred from YAML. No permanent thread-model
-change was made.
+have exercised platform-backed execution paths. No direct G.2 diagnostics were
+added for HTTP, scheduler, Modulith listener, Razorpay, or custom-executor
+paths, so their runtime thread types remain unverified. No permanent
+thread-model change was made.
 
 ## Coverage and mutation testing
 
 The prior JaCoCo baseline was 88.55% line and 65.23% branch coverage across
-115 passing tests. The final local report after the G.1 changes is 88.92% line
-coverage (1,204/1,354) and 66.09% branch coverage (308/466) across 119 passing
-tests.
+115 passing tests. The final local report after G.2 is 88.05% line coverage
+(1,282/1,456) and 65.13% branch coverage (340/522) across 124 passing tests.
+The denominator changed because the new reconciliation and concurrency code is
+included.
 PIT mutation testing was not executed: the local PIT tool is unavailable and
 unrestricted mutation testing would be inappropriate for this integration-test
 suite. A future targeted run should cover payment, checkout, inventory and
@@ -140,8 +143,9 @@ confirmed.
 
 ## Verification status
 
-Targeted Actuator, checkout, paid-event, concurrency and Flyway tests passed.
-The final local Maven verification passed with 119 tests, architecture checks,
-Flyway validation through V6, JaCoCo reporting, packaging and the `batch-g1`
-Docker build. This is a local assessment; no deployment or remote security
-scan is claimed.
+Targeted Actuator, checkout, paid-event and concurrency tests passed. A
+disposable application plus Prometheus probe reported the target `up` while
+unauthenticated metrics returned 401. `./mvnw -B -ntp verify` passed with 124
+tests, Flyway validated V1 through V8, and the `batch-g2` Docker image built
+successfully. The direct runtime thread diagnostic, CodeQL remote workflow
+execution, ZAP scan, and PIT mutation run remain unverified or deferred.
