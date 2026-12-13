@@ -6,7 +6,7 @@ All production and test code uses the root package `com.ramaking.demo`. The Modu
 
 ## 1. Pinned Tech Stack & Local Docker Images
 * **Language & Runtime:** Java 21 (Virtual Threads enabled: `spring.threads.virtual.enabled=true`)
-* **Framework:** Spring Boot 3.4.x, Spring Modulith 1.3.x
+* **Framework:** Spring Boot 3.5.x, Spring Modulith 1.3.x
 * **Persistence:** Spring Data JPA + Hibernate 6 + HikariCP, Flyway (`flyway-core` + `flyway-mysql`), MySQL 8.4
 * **Cache & Rate Limiting:** Redis 7.4 (`spring-boot-starter-data-redis`), Bucket4j
 * **Resilience & Payments:** Resilience4j (`TimeLimiter`, `Retry`, `CircuitBreaker`), Razorpay Java SDK (`com.razorpay:razorpay-java:1.4.6`)
@@ -29,7 +29,7 @@ All production and test code uses the root package `com.ramaking.demo`. The Modu
 ## 3. Definition of Done (Verification Gate)
 Before finishing any task, ensure:
 * `./mvnw test` passes completely, including `ArchitectureTest.java`.
-* All Flyway migrations (`V1` through `V5`, `R__`) run cleanly on MySQL 8.4.
+* All Flyway migrations (`V1` through `V6`, `R__`) run cleanly on MySQL 8.4.
 
 ## 4. Stabilization status
 
