@@ -23,6 +23,8 @@ public final class TestDatabaseCleaner {
         jdbcTemplate.update("DELETE FROM processed_webhook_events");
         jdbcTemplate.update("DELETE FROM event_publication");
         jdbcTemplate.update("DELETE FROM event_publication_archive");
+        jdbcTemplate.update("DELETE FROM financial_reconciliation_audit");
+        jdbcTemplate.update("DELETE FROM paid_order_cart_consumption");
         jdbcTemplate.update("DELETE FROM payments");
         jdbcTemplate.update("DELETE FROM order_items");
         jdbcTemplate.update("DELETE FROM orders");

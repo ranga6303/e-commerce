@@ -56,9 +56,9 @@ class FlywayMigrationIT {
     void migratesEmptyDatabaseToLatestSchemaAndValidatesStructure() {
         Flyway flyway = migrateToLatest();
 
-        assertThat(currentVersion()).isEqualTo("6");
+        assertThat(currentVersion()).isEqualTo("8");
         assertThat(count("products")).isEqualTo(3);
-        assertThat(count("flyway_schema_history")).isEqualTo(7);
+        assertThat(count("flyway_schema_history")).isEqualTo(9);
         flyway.validate();
 
         assertThat(columnLength("payments", "status")).isEqualTo(40);
@@ -122,7 +122,7 @@ class FlywayMigrationIT {
         assertThat(columnExists("order_items", "cart_item_id")).isTrue();
         assertThat(columnExists("order_items", "cart_item_version")).isTrue();
         assertThat(indexExists("order_items", "idx_order_items_cart_snapshot")).isTrue();
-        assertThat(currentVersion()).isEqualTo("6");
+        assertThat(currentVersion()).isEqualTo("8");
     }
 
     @Test

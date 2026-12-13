@@ -1,12 +1,14 @@
 # Resilience and recovery runbook
 
-This service does not expose an administrative endpoint for payment, inventory, or event-state mutation. Recovery is performed by the application’s transactional jobs, the Razorpay dashboard/API, and a controlled database operator runbook. Never apply a state change without confirming the provider and database records together.
+The service exposes one narrowly scoped internal reconciliation action for attaching a gateway order after provider evidence has been verified. It requires a separate operator token, operator identity, reason, and idempotency key. It cannot mark a payment captured, issue refunds, release inventory, or arbitrarily mutate financial state. Accepted actions are recorded in `financial_reconciliation_audit`.
 
 ## Checkout compensation
 
 If a confirmed gateway rejection occurs after stock reservation and stock release fails, the payment is durably marked `COMPENSATION_REQUIRES_RECONCILIATION`. The checkout idempotency key remains authoritative. A repeated checkout request or the scheduled compensation recovery job retries the release in a new transaction. The order is canceled and the payment becomes `FAILED` only after the stock release succeeds. Row locks and the terminal-state check prevent duplicate restoration.
 
 If recovery continues to fail, inspect the order, payment, and product rows and the application logs. Do not manually mark the order canceled before confirming inventory restoration.
+
+If the database is unavailable while the compensation marker is being written, the original order and payment transaction remain pending rather than being falsely marked canceled. Once the database returns, those durable rows remain eligible for controlled retry or stale-order processing. The failure window cannot prove a provider rejection after all local writes failed, so ambiguous outcomes are never auto-canceled.
 
 ## Ambiguous Razorpay order creation
 
@@ -20,7 +22,7 @@ A capture received after local cancellation is stored as `CAPTURED_REQUIRES_RECO
 
 ## Event publication recovery
 
-Spring Modulith persists incomplete publications in `event_publication`. Listener failures leave the payment transaction committed and the publication incomplete. Restart recovery is enabled with `republish-outstanding-events-on-restart`; an operator can also use the existing `IncompleteEventPublications` recovery operation in a controlled maintenance task. Repeated delivery is idempotent and must not be replaced by a custom recovery scheduler.
+Spring Modulith persists incomplete publications in `event_publication`. Listener failures leave the payment transaction committed and the publication incomplete. Restart recovery is enabled with `republish-outstanding-events-on-restart`; the bounded recovery job and `IncompleteEventPublications` operation retry incomplete records. The paid-order cart listener records one durable consumption row per order using an atomic insert, so repeated or concurrent recovery cannot duplicate cart side effects.
 
 ## Infrastructure failures
 
@@ -28,4 +30,4 @@ MySQL transaction failures roll back order, payment, and inventory changes toget
 
 ## Operator limitations
 
-There is currently no secured administrative workflow for directly resolving manual-review payments, late captures, or unresolved inventory reservations. These remain controlled operational procedures requiring provider evidence, database review, and an approved state-transition plan. Automatic refunds and unsecured admin APIs are intentionally out of scope.
+The internal workflow currently resolves only verified ambiguous gateway-order attachments. Late captures remain `CAPTURED_REQUIRES_RECONCILIATION` and require provider/database review; the endpoint does not provide automatic refunds or arbitrary payment-state changes. Deployment must place it behind the separate `OPERATOR_TOKEN` and an audited gateway or identity-control boundary.

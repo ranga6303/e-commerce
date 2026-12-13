@@ -35,6 +35,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.LockSupport;
@@ -178,6 +181,38 @@ class OrderPaidEventIT {
 
         incompleteEventPublications.resubmitIncompletePublicationsOlderThan(Duration.ZERO);
         assertThat(completedPublicationCount()).isEqualTo(1);
+        assertThat(cartItemCount(fixture.customerId())).isZero();
+    }
+
+    @Test
+    void concurrentRecoveryWorkersDoNotDuplicateCartConsumption() throws Exception {
+        Fixture fixture = fixture("concurrent-recovery");
+        CountDownLatch failedListenerEntered = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            failedListenerEntered.countDown();
+            throw new IllegalStateException("deterministic recovery failure");
+        }).when(cartService).consumePaidOrderItems(eq(fixture.customerId()), anyList());
+
+        invokeCaptured(fixture, "concurrent-recovery-event");
+        assertThat(failedListenerEntered.await(5, TimeUnit.SECONDS)).isTrue();
+        await(() -> pendingPublicationCount() == 1);
+
+        reset(cartService);
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> first = workers.submit(() -> incompleteEventPublications
+                    .resubmitIncompletePublicationsOlderThan(Duration.ZERO));
+            Future<?> second = workers.submit(() -> incompleteEventPublications
+                    .resubmitIncompletePublicationsOlderThan(Duration.ZERO));
+            first.get(5, TimeUnit.SECONDS);
+            second.get(5, TimeUnit.SECONDS);
+        } finally {
+            workers.shutdownNow();
+        }
+
+        await(() -> pendingPublicationCount() == 0 && completedPublicationCount() == 1);
+        verify(cartService, times(1)).consumePaidOrderItems(eq(fixture.customerId()), anyList());
         assertThat(cartItemCount(fixture.customerId())).isZero();
     }
 
