@@ -115,10 +115,11 @@ thread-model change was made.
 ## Coverage and mutation testing
 
 The prior JaCoCo baseline was 88.55% line and 65.23% branch coverage across
-115 passing tests. The final local report after G.2 is 88.05% line coverage
-(1,282/1,456) and 65.13% branch coverage (340/522) across 124 passing tests.
-The denominator changed because the new reconciliation and concurrency code is
-included.
+115 passing tests. The final G.3 report is 86.40% line coverage (1,493/1,728)
+and 64.14% branch coverage (381/594) across 125 passing tests. The denominator
+changed because the authentication lifecycle code is included; dedicated
+forgot/reset, provider-failure and multi-instance authentication coverage is
+still a follow-up gap.
 PIT mutation testing was not executed: the local PIT tool is unavailable and
 unrestricted mutation testing would be inappropriate for this integration-test
 suite. A future targeted run should cover payment, checkout, inventory and
@@ -145,7 +146,26 @@ confirmed.
 
 Targeted Actuator, checkout, paid-event and concurrency tests passed. A
 disposable application plus Prometheus probe reported the target `up` while
-unauthenticated metrics returned 401. `./mvnw -B -ntp verify` passed with 124
-tests, Flyway validated V1 through V8, and the `batch-g2` Docker image built
+unauthenticated metrics returned 401. `./mvnw -B -ntp verify` passed with 125
+tests, Flyway validated V1 through V9, and the `batch-g3` Docker image built
 successfully. The direct runtime thread diagnostic, CodeQL remote workflow
 execution, ZAP scan, and PIT mutation run remain unverified or deferred.
+
+## Authentication lifecycle requirements
+
+Batch G.3 adds V9 authentication tables and an explicit `email_verified` state.
+New registrations do not receive unrestricted access until verification. Access
+tokens are short-lived JWTs with issuer and audience claims; refresh sessions
+use cryptographically random opaque tokens whose SHA-256 hashes are stored in
+MySQL. Rotation is single-use, reuse revokes the customer's sessions, and
+logout revocation is shared through Redis with fail-closed authenticated-request
+behavior when the revocation store is unavailable.
+
+Verification and reset messages are written transactionally to the email
+outbox and delivered through the provider-independent `EmailSender` adapter.
+The current local adapter logs only recipient/subject metadata and does not send
+real mail. Outbox payloads are encrypted with the application key before being
+stored. Production must replace the adapter with an approved provider or
+Mailpit-like isolated service, configure `PUBLIC_APP_URL` and sender settings,
+and protect the outbox. Historical customer rows remain unverified until an
+approved evidence-based migration process is defined.
