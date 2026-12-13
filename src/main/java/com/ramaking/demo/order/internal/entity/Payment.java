@@ -81,6 +81,10 @@ public class Payment extends BaseEntity {
         this.status = PaymentStatus.GATEWAY_ORDER_MANUAL_REVIEW;
     }
 
+    public void markCompensationRequired() {
+        this.status = PaymentStatus.COMPENSATION_REQUIRES_RECONCILIATION;
+    }
+
     public void resolveGatewayOrder(String gatewayOrderId) {
         this.razorpayOrderId = gatewayOrderId;
         this.status = PaymentStatus.CREATED;

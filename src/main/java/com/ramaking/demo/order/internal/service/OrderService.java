@@ -60,6 +60,12 @@ public class OrderService {
                     .orElseThrow(() -> race);
         }
         if (checkout.existing()) {
+            if (checkout.payment() != null
+                    && checkout.payment().getStatus() == com.ramaking.demo.order.internal.entity.PaymentStatus.COMPENSATION_REQUIRES_RECONCILIATION) {
+                checkoutTransactions.recoverCompensation(checkout.order().getId());
+                Order recoveredOrder = orderRepository.findById(checkout.order().getId()).orElse(checkout.order());
+                return toDto(recoveredOrder, paymentRepository.findByOrderId(checkout.order().getId()).orElse(null));
+            }
             return toDto(checkout.order(), checkout.payment());
         }
         String receipt = checkout.order().getId().toString();
@@ -79,7 +85,7 @@ public class OrderService {
             checkout.payment().resolveGatewayOrder(gatewayOrder.id());
             return toDto(checkout.order(), checkout.payment());
         } catch (PaymentGateway.GatewayRejectedException ex) {
-            checkoutTransactions.compensate(checkout);
+            compensateOrRecordFailure(checkout);
             throw new UpstreamException("Payment provider rejected checkout", ex);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -87,7 +93,7 @@ public class OrderService {
             if (isAmbiguous(ex)) {
                 checkoutTransactions.markGatewayOrderAmbiguous(checkout.order().getId());
             } else {
-                checkoutTransactions.compensate(checkout);
+                compensateOrRecordFailure(checkout);
             }
             throw new UpstreamException("Payment provider request failed", ex);
         } catch (ExecutionException | java.util.concurrent.TimeoutException | CompletionException
@@ -96,9 +102,22 @@ public class OrderService {
             if (isAmbiguous(ex)) {
                 checkoutTransactions.markGatewayOrderAmbiguous(checkout.order().getId());
             } else {
-                checkoutTransactions.compensate(checkout);
+                compensateOrRecordFailure(checkout);
             }
             throw new UpstreamException("Payment provider request failed", ex);
+        }
+    }
+
+    private void compensateOrRecordFailure(CheckoutTransactionService.PendingCheckout checkout) {
+        try {
+            checkoutTransactions.compensate(checkout);
+        } catch (RuntimeException compensationFailure) {
+            try {
+                checkoutTransactions.markCompensationRequired(checkout.order().getId());
+            } catch (RuntimeException stateFailure) {
+                compensationFailure.addSuppressed(stateFailure);
+            }
+            throw new UpstreamException("Checkout compensation requires recovery", compensationFailure);
         }
     }
 
