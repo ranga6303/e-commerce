@@ -17,6 +17,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
@@ -50,14 +52,32 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({
             HttpMessageNotReadableException.class,
             MethodArgumentTypeMismatchException.class,
-            MissingRequestHeaderException.class
+            MissingRequestHeaderException.class,
+            HttpMediaTypeNotSupportedException.class,
+            HttpRequestMethodNotSupportedException.class
     })
     ResponseEntity<ProblemDetail> handleMalformed(Exception ex, HttpServletRequest request) {
-        String detail = ex instanceof MissingRequestHeaderException missing
-                ? missing.getHeaderName() + " header is required"
-                : "Request is malformed";
-        String code = ex instanceof MissingRequestHeaderException ? "MISSING_HEADER" : "BAD_REQUEST";
-        return respond(ProblemDetailFactory.create(HttpStatus.BAD_REQUEST, detail, code, request));
+        String detail;
+        String code;
+        HttpStatus status;
+        if (ex instanceof MissingRequestHeaderException missing) {
+            detail = missing.getHeaderName() + " header is required";
+            code = "MISSING_HEADER";
+            status = HttpStatus.BAD_REQUEST;
+        } else if (ex instanceof HttpMediaTypeNotSupportedException) {
+            detail = "Content type is not supported";
+            code = "UNSUPPORTED_MEDIA_TYPE";
+            status = HttpStatus.UNSUPPORTED_MEDIA_TYPE;
+        } else if (ex instanceof HttpRequestMethodNotSupportedException) {
+            detail = "HTTP method is not supported for this resource";
+            code = "METHOD_NOT_ALLOWED";
+            status = HttpStatus.METHOD_NOT_ALLOWED;
+        } else {
+            detail = "Request is malformed";
+            code = "BAD_REQUEST";
+            status = HttpStatus.BAD_REQUEST;
+        }
+        return respond(ProblemDetailFactory.create(status, detail, code, request));
     }
 
     @ExceptionHandler(BadRequestException.class)

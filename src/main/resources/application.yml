@@ -84,6 +84,10 @@ management:
 
 # Custom Properties
 app:
+  rate-limit:
+    product-requests-per-minute: ${RATE_LIMIT_PRODUCT_REQUESTS_PER_MINUTE:100}
+    checkout-requests-per-minute: ${RATE_LIMIT_CHECKOUT_REQUESTS_PER_MINUTE:5}
+    refill-period: ${RATE_LIMIT_REFILL_PERIOD:1m}
   razorpay:
     key-id: ${RAZORPAY_KEY_ID}
     key-secret: ${RAZORPAY_KEY_SECRET}

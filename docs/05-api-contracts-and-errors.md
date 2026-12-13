@@ -36,4 +36,8 @@ All Java API contracts are under the root package `com.ramaking.demo` (for examp
 * `404 Not Found` — Product or Order not found
 * `409 Conflict` — Insufficient stock (`INSUFFICIENT_STOCK`) or illegal order state transition
 * `429 Too Many Requests` — Bucket4j rate limit exceeded
+* `405 Method Not Allowed` — Unsupported HTTP method (`METHOD_NOT_ALLOWED`)
+* `415 Unsupported Media Type` — Unsupported request content type (`UNSUPPORTED_MEDIA_TYPE`)
 * `502 Bad Gateway` — Razorpay upstream order creation failure (triggers stock release)
+
+Rate-limit identity is the client IP for public product catalog requests and the authenticated principal name for checkout requests. Buckets are stored in Redis and use the configured refill period; Redis is required at application startup. Scheduled cleanup and reconciliation use the production intervals configured by `app.scheduling.*`; the test-only scheduler integration context overrides those intervals and shuts down its scheduler tasks after verification.

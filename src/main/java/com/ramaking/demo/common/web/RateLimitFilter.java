@@ -23,19 +23,20 @@ import java.time.Duration;
 
 public class RateLimitFilter extends OncePerRequestFilter {
 
-    static final int PRODUCT_REQUESTS_PER_MINUTE = 100;
-    static final int CHECKOUT_REQUESTS_PER_MINUTE = 5;
-
     private final ProxyManager<byte[]> proxyManager;
     private final ProblemDetailWriter problemDetailWriter;
     private final BucketConfiguration productConfiguration;
     private final BucketConfiguration checkoutConfiguration;
 
-    public RateLimitFilter(ProxyManager<byte[]> proxyManager, ProblemDetailWriter problemDetailWriter) {
+    public RateLimitFilter(ProxyManager<byte[]> proxyManager,
+                           RateLimitProperties rateLimitProperties,
+                           ProblemDetailWriter problemDetailWriter) {
         this.proxyManager = proxyManager;
         this.problemDetailWriter = problemDetailWriter;
-        this.productConfiguration = RateLimitConfiguration.tokensPerMinute(PRODUCT_REQUESTS_PER_MINUTE);
-        this.checkoutConfiguration = RateLimitConfiguration.tokensPerMinute(CHECKOUT_REQUESTS_PER_MINUTE);
+        this.productConfiguration = RateLimitConfiguration.tokensPerMinute(
+                rateLimitProperties.productRequestsPerMinute(), rateLimitProperties.refillPeriod());
+        this.checkoutConfiguration = RateLimitConfiguration.tokensPerMinute(
+                rateLimitProperties.checkoutRequestsPerMinute(), rateLimitProperties.refillPeriod());
     }
 
     @Override

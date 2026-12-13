@@ -18,11 +18,13 @@ import org.springframework.boot.autoconfigure.data.redis.RedisProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
 @Configuration
+@EnableConfigurationProperties(RateLimitProperties.class)
 public class RateLimitConfiguration {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
@@ -103,13 +105,14 @@ public class RateLimitConfiguration {
     @Bean
     @Lazy
     RateLimitFilter rateLimitFilter(ProxyManager<byte[]> rateLimitProxyManager,
+                                    RateLimitProperties rateLimitProperties,
                                     com.ramaking.demo.common.exception.ProblemDetailWriter problemDetailWriter) {
-        return new RateLimitFilter(rateLimitProxyManager, problemDetailWriter);
+        return new RateLimitFilter(rateLimitProxyManager, rateLimitProperties, problemDetailWriter);
     }
 
-    static BucketConfiguration tokensPerMinute(int capacity) {
+    static BucketConfiguration tokensPerMinute(int capacity, Duration refillPeriod) {
         return BucketConfiguration.builder()
-                .addLimit(Bandwidth.classic(capacity, Refill.greedy(capacity, Duration.ofMinutes(1))))
+                .addLimit(Bandwidth.classic(capacity, Refill.greedy(capacity, refillPeriod)))
                 .build();
     }
 
