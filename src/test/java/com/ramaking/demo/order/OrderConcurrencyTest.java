@@ -5,6 +5,7 @@ import com.ramaking.demo.cart.api.CartSummaryDto;
 import com.ramaking.demo.cart.internal.service.CartServiceImpl;
 import com.ramaking.demo.catalog.api.ProductCatalogService;
 import com.ramaking.demo.catalog.api.ProductSnapshot;
+import com.ramaking.demo.catalog.api.StockService;
 import com.ramaking.demo.catalog.internal.entity.Product;
 import com.ramaking.demo.catalog.internal.repository.ProductRepository;
 import com.ramaking.demo.cart.api.CartService;
@@ -12,9 +13,11 @@ import com.ramaking.demo.customer.internal.entity.Customer;
 import com.ramaking.demo.customer.internal.repository.CustomerRepository;
 import com.ramaking.demo.integration.razorpay.PaymentGateway;
 import com.ramaking.demo.order.internal.repository.OrderRepository;
+import com.ramaking.demo.order.internal.repository.PaymentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
@@ -29,6 +32,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,6 +46,9 @@ class OrderConcurrencyTest {
     @Autowired ProductRepository productRepository;
     @Autowired CustomerRepository customerRepository;
     @Autowired OrderRepository orderRepository;
+    @Autowired PaymentRepository paymentRepository;
+    @Autowired JdbcTemplate jdbcTemplate;
+    @Autowired StockService stockService;
 
     @MockBean CartServiceImpl cartService;
     @MockBean ProductCatalogService productCatalogService;
@@ -67,9 +74,7 @@ class OrderConcurrencyTest {
 
     @BeforeEach
     void arrange() {
-        orderRepository.deleteAll();
-        productRepository.deleteAll();
-        customerRepository.deleteAll();
+        com.ramaking.demo.TestDatabaseCleaner.clean(jdbcTemplate);
         reset(cartService, productCatalogService, paymentGateway);
 
         productId = UUID.randomUUID();
@@ -130,6 +135,68 @@ class OrderConcurrencyTest {
             assertThat(productRepository.findById(productId).orElseThrow().getStockQuantity()).isZero();
         } finally {
             executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void concurrentMultiProductReservationsUseOneLockOrderAndRollbackTheLoser() throws Exception {
+        UUID firstProduct = UUID.randomUUID();
+        UUID secondProduct = UUID.randomUUID();
+        Product firstFixture = new Product("First", "Fixture", 100L, 1, true);
+        firstFixture.setId(firstProduct);
+        productRepository.saveAndFlush(firstFixture);
+        Product secondFixture = new Product("Second", "Fixture", 100L, 1, true);
+        secondFixture.setId(secondProduct);
+        productRepository.saveAndFlush(secondFixture);
+        when(cartService.getCart(any())).thenAnswer(invocation -> {
+            UUID customerId = invocation.getArgument(0);
+            UUID first = customerIds.get(0).equals(customerId) ? firstProduct : secondProduct;
+            UUID second = first.equals(firstProduct) ? secondProduct : firstProduct;
+            return new CartSummaryDto(null, List.of(
+                    new CartItemDto(first, "First", 100L, 1, 100L),
+                    new CartItemDto(second, "Second", 100L, 1, 100L)), 200L);
+        });
+        when(productCatalogService.getProductSnapshots(any())).thenReturn(java.util.Map.of(
+                firstProduct, new ProductSnapshot(firstProduct, "First", 100L, 1, true),
+                secondProduct, new ProductSnapshot(secondProduct, "Second", 100L, 1, true)));
+        when(paymentGateway.createGatewayOrder(anyLong(), any()))
+                .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(
+                        new PaymentGateway.GatewayOrder("multi-gateway", 200L, "INR")));
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Boolean>> results = List.of(
+                    executor.submit(() -> reserveTwoProducts(customerIds.get(0), ready, start)),
+                    executor.submit(() -> reserveTwoProducts(customerIds.get(1), ready, start)));
+            ready.await(5, TimeUnit.SECONDS);
+            start.countDown();
+            long success = results.stream().filter(result -> get(result)).count();
+            assertThat(success).isEqualTo(1);
+            assertThat(productRepository.findById(firstProduct).orElseThrow().getStockQuantity()).isZero();
+            assertThat(productRepository.findById(secondProduct).orElseThrow().getStockQuantity()).isZero();
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private Boolean reserveTwoProducts(UUID customerId, CountDownLatch ready, CountDownLatch start) throws Exception {
+        ready.countDown();
+        start.await(5, TimeUnit.SECONDS);
+        try {
+            applicationOrderService.initiateCheckout(customerId, "multi-" + customerId, "Address");
+            return true;
+        } catch (com.ramaking.demo.common.exception.InsufficientStockException ex) {
+            return false;
+        }
+    }
+
+    private boolean get(Future<Boolean> result) {
+        try {
+            return result.get(10, TimeUnit.SECONDS);
+        } catch (Exception ex) {
+            throw new AssertionError("Concurrent reservation did not complete deterministically", ex);
         }
     }
 

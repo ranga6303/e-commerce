@@ -37,4 +37,12 @@ public class ShoppingCart extends BaseEntity {
         items.stream().filter(item -> item.getProductId().equals(productId)).findFirst()
                 .ifPresentOrElse(item -> item.increase(quantity), () -> items.add(new CartItem(this, productId, quantity)));
     }
+
+    public boolean replaceQuantity(java.util.UUID productId, int quantity) {
+        return items.stream().filter(item -> item.getProductId().equals(productId)).findFirst()
+                .map(item -> {
+                    item.replaceQuantity(quantity);
+                    return true;
+                }).orElse(false);
+    }
 }

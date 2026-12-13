@@ -33,11 +33,11 @@ The modules communicate through named public `api` interfaces or the `OrderPaidE
 4. Order status changes are guarded domain transitions without a public status setter.
 5. Razorpay signatures use the exact raw request bytes and constant-time HMAC comparison.
 6. Checkout checks `(customer_id, idempotency_key)` before stock reservation or gateway calls.
-7. Webhooks lock the payment row, deduplicate event IDs/captured payments, and publish `OrderPaidEvent` in the transaction outbox.
+7. Webhooks verify the raw body, register durable `(provider, event_id)` records, lock `Order -> Payment -> Product inventory`, and publish `OrderPaidEvent` in the transaction outbox only for successful non-cancelled orders. Late captures are persisted for reconciliation without automatic refunds.
 
 ## Local Docker quickstart
 
-Requirements: Docker, Docker Compose v2, and Java 21 for running tests locally.
+Requirements: Docker, Docker Compose v2, and Java 21 for running the application locally. CI runs the same Maven build on JDK 25 while the Maven and Docker release target remains Java 21.
 
 ```bash
 cp .env.example .env
@@ -54,10 +54,29 @@ docker compose --env-file .env -f deploy/docker/docker-compose.yml --profile obs
 Run the complete verification gate:
 
 ```bash
-./mvnw verify
+./mvnw -B -ntp verify
 ```
 
 Tests use the locally cached `mysql:8.4` and `redis:7.4-alpine` images through singleton Testcontainers.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on pushes and pull requests targeting `main`, or manually through `workflow_dispatch`. It uses a GitHub-hosted Ubuntu 24.04 runner, Temurin JDK 25, Maven dependency caching, Docker for MySQL/Redis Testcontainers, and the single command `./mvnw -B -ntp verify`. Surefire includes unit, integration, architecture, WireMock, and Testcontainers tests; Failsafe is not configured. The job then builds the existing `deploy/docker/Dockerfile` locally without publishing the image.
+
+Test reports are uploaded as the `test-reports-<run-id>` artifact for seven days, including when verification fails. The workflow uploads only Surefire/Failsafe reports and dumps; it does not upload environment files, credentials, database dumps, or application configuration.
+
+For a local CI-equivalent run, ensure Docker is available, use the test profile’s dummy credentials, and run:
+
+```bash
+chmod +x mvnw
+./mvnw -B -ntp verify
+docker version
+docker build --file deploy/docker/Dockerfile --tag minimal-ecommerce-service:ci .
+```
+
+If CI fails, inspect the failed step first, download the `test-reports-<run-id>` artifact, and compare Docker/Testcontainers availability, Flyway output, and the Surefire XML/text reports. Do not add production credentials to the workflow; integration tests use Testcontainers and WireMock with test-only configuration.
+
+Recommended GitHub branch protection for `main`: require pull requests, require the `Verify and build image` status check, require branches to be up to date, require at least one review, and disable force pushes and branch deletion. These settings must be applied in GitHub because they cannot be verified from this empty remote.
 
 ## API summary
 
@@ -76,7 +95,7 @@ Tests use the locally cached `mysql:8.4` and `redis:7.4-alpine` images through s
 | GET | `/actuator/health` | Public | Health status |
 | GET | `/actuator/prometheus` | Public | Prometheus metrics |
 
-Errors use RFC 7807 `ProblemDetail`. Stock conflicts return HTTP 409 with code `INSUFFICIENT_STOCK`; upstream Razorpay failures return HTTP 502 after compensation.
+Errors use RFC 7807 `ProblemDetail`. Stock conflicts return HTTP 409 with code `INSUFFICIENT_STOCK`; confirmed upstream Razorpay rejections return HTTP 502 after compensation. Razorpay checkout uses a centralized 10-second operation timeout and an 11-second bounded checkout deadline; ambiguous outcomes are persisted for reconciliation and are not retried.
 
 ## Production notes
 

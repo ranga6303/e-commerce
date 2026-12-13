@@ -42,7 +42,7 @@ public class ProductCatalogServiceImpl implements ProductCatalogService {
     }
 
     @Override
-    @Cacheable(cacheNames = "products", key = "#productId")
+    @Cacheable(cacheNames = "products", key = "#productId", unless = "#result == null")
     public Optional<ProductSnapshot> findActiveById(UUID productId) {
         return productRepository.findActiveById(productId).map(this::snapshot);
     }

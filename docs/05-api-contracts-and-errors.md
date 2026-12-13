@@ -24,10 +24,11 @@ All Java API contracts are under the root package `com.ramaking.demo` (for examp
 * `GET /api/v1/products/{id}` -> `200 OK` `ProductResponse`
 * `GET /api/v1/cart` -> `200 OK` `CartSummaryDto` (Requires JWT)
 * `POST /api/v1/cart/items` `{ "productId": "uuid", "quantity": 2 }` -> `200 OK` `CartSummaryDto`
+* `PUT /api/v1/cart/items/{productId}` `{ "quantity": 2 }` -> `200 OK` `CartSummaryDto` (replaces the existing quantity; requires JWT)
 * `DELETE /api/v1/cart/items/{productId}` -> `204 No Content`
 * `POST /api/v1/checkout` (Headers: `Authorization: Bearer ...`, `Idempotency-Key: <uuid>`) `{ "shippingAddress": "..." }` -> `201 Created` `{ "orderId": "uuid", "razorpayOrderId": "order_xxx", "amountInPaise": 499900, "currency": "INR", "razorpayKeyId": "rzp_test_xxx" }`
 * `GET /api/v1/orders?cursor={base64}&limit=10` -> `200 OK` `CursorPage<OrderResponse>`
-* `POST /api/v1/webhooks/razorpay` (Public endpoint, verified via `X-Razorpay-Signature` + `x-razorpay-event-id`) -> `200 OK`
+* `POST /api/v1/webhooks/razorpay` (Public endpoint, verified via `X-Razorpay-Signature` + `x-razorpay-event-id`) -> `200 OK`. Valid duplicate events are acknowledged after the existing `(provider, event_id)` record is found; valid late captures return `200 OK` only after reconciliation state is committed.
 
 ## 3. Standard RFC 7807 `ProblemDetail` Error Statuses
 * `400 Bad Request` — Validation errors, empty cart, missing `Idempotency-Key`

@@ -50,6 +50,23 @@ public class CartServiceImpl implements CartService {
 
     @Override
     @Transactional
+    public CartSummaryDto replaceItem(UUID customerId, UUID productId, int quantity) {
+        if (quantity < 1) {
+            throw new IllegalArgumentException("Quantity must be positive");
+        }
+        if (productCatalogService.getProductSnapshots(java.util.Set.of(productId)).isEmpty()) {
+            throw new ResourceNotFoundException("Product not found");
+        }
+        ShoppingCart cart = shoppingCartRepository.findByCustomerId(customerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Cart item not found"));
+        if (!cart.replaceQuantity(productId, quantity)) {
+            throw new ResourceNotFoundException("Cart item not found");
+        }
+        return toSummary(shoppingCartRepository.save(cart));
+    }
+
+    @Override
+    @Transactional
     public void removeItem(UUID customerId, UUID productId) {
         shoppingCartRepository.findByCustomerId(customerId).ifPresent(cart ->
                 cart.getItems().removeIf(item -> item.getProductId().equals(productId)));

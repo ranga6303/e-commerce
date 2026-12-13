@@ -3,6 +3,7 @@ package com.ramaking.demo.catalog.internal.controller;
 import com.ramaking.demo.catalog.api.ProductCatalogService;
 import com.ramaking.demo.catalog.api.ProductSnapshot;
 import com.ramaking.demo.common.web.CursorPage;
+import com.ramaking.demo.common.exception.ResourceNotFoundException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,6 +31,8 @@ public class ProductController {
 
     @GetMapping("/{id}")
     ResponseEntity<ProductSnapshot> find(@PathVariable UUID id) {
-        return ResponseEntity.of(productCatalogService.findActiveById(id));
+        return productCatalogService.findActiveById(id)
+                .map(ResponseEntity::ok)
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
     }
 }

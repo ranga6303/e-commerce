@@ -10,16 +10,18 @@ spring:
     type: com.zaxxer.hikari.HikariDataSource
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:ecommerce}
     username: ${MYSQL_USER:ecommerce_user}
-    password: ${MYSQL_PASSWORD:ecommerce_pass}
+    password: ${MYSQL_PASSWORD}
     hikari:
       pool-name: EcommerceHikariPool
       maximum-pool-size: 10
       minimum-idle: 5
+      data-source-properties:
+        useAffectedRows: true
 
   flyway:
     enabled: true
     user: ${MYSQL_USER:ecommerce_user}
-    password: ${MYSQL_PASSWORD:ecommerce_pass}
+    password: ${MYSQL_PASSWORD}
 
   jpa:
     open-in-view: false
@@ -42,16 +44,16 @@ resilience4j:
   timelimiter:
     instances:
       razorpay:
-        timeout-duration: 10s
+        timeout-duration: ${app.razorpay.operation-timeout}
   retry:
     instances:
       razorpay:
-        max-attempts: 3
-        wait-duration: 200ms
+        max-attempts: ${app.razorpay.retry-max-attempts}
+        wait-duration: ${app.razorpay.retry-wait-duration}
         enable-exponential-backoff: true
-        exponential-backoff-multiplier: 2
-        enable-randomized-wait: true
-        randomized-wait-factor: 0.5
+        exponential-backoff-multiplier: ${app.razorpay.retry-backoff-multiplier}
+        retry-exceptions:
+          - java.lang.IllegalStateException
   circuitbreaker:
     instances:
       razorpay:
@@ -86,6 +88,15 @@ app:
     key-id: ${RAZORPAY_KEY_ID}
     key-secret: ${RAZORPAY_KEY_SECRET}
     webhook-secret: ${RAZORPAY_WEBHOOK_SECRET}
+    api-url: ${RAZORPAY_API_URL:https://api.razorpay.com}
+    operation-timeout: ${RAZORPAY_OPERATION_TIMEOUT:10s}
+    retry-max-attempts: ${RAZORPAY_RETRY_MAX_ATTEMPTS:1}
+    retry-wait-duration: ${RAZORPAY_RETRY_WAIT_DURATION:200ms}
+    retry-backoff-multiplier: ${RAZORPAY_RETRY_BACKOFF_MULTIPLIER:2.0}
+    checkout-grace-period: ${RAZORPAY_CHECKOUT_GRACE_PERIOD:1s}
+    http-connect-timeout: ${RAZORPAY_HTTP_CONNECT_TIMEOUT:2s}
+    http-read-timeout: ${RAZORPAY_HTTP_READ_TIMEOUT:9s}
+    reconciliation-window: ${RAZORPAY_RECONCILIATION_WINDOW:30m}
   jwt:
     secret: ${JWT_SECRET}
     expiry-minutes: 1440

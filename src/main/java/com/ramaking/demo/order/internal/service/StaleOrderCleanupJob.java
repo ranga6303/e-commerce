@@ -1,48 +1,41 @@
 package com.ramaking.demo.order.internal.service;
 
-import com.ramaking.demo.catalog.api.StockService;
 import com.ramaking.demo.order.internal.entity.Order;
-import com.ramaking.demo.order.internal.entity.OrderItem;
+import com.ramaking.demo.order.internal.entity.OrderStatus;
 import com.ramaking.demo.order.internal.repository.OrderRepository;
-import com.ramaking.demo.order.internal.repository.PaymentRepository;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.time.Instant;
 
 @Component
 public class StaleOrderCleanupJob {
 
-    private final OrderRepository orderRepository;
-    private final PaymentRepository paymentRepository;
-    private final StockService stockService;
+    private static final Logger log = LoggerFactory.getLogger(StaleOrderCleanupJob.class);
 
-    public StaleOrderCleanupJob(OrderRepository orderRepository, PaymentRepository paymentRepository,
-                                StockService stockService) {
+    private final OrderRepository orderRepository;
+    private final StaleOrderCancellationService cancellationService;
+
+    public StaleOrderCleanupJob(OrderRepository orderRepository,
+                                StaleOrderCancellationService cancellationService) {
         this.orderRepository = orderRepository;
-        this.paymentRepository = paymentRepository;
-        this.stockService = stockService;
+        this.cancellationService = cancellationService;
     }
 
     @Scheduled(fixedDelay = 300_000)
-    @Transactional
     public void cancelExpiredOrders() {
-        for (Order order : orderRepository.findExpiredPendingOrders()) {
-            order.cancel();
-            paymentRepository.findByOrderId(order.getId()).ifPresent(payment -> payment.markFailed(null));
-            stockService.releaseStock(quantities(order));
-            orderRepository.save(order);
+        for (Order order : orderRepository.findExpiredPendingOrders(
+                OrderStatus.PENDING_PAYMENT, Instant.now().minusSeconds(30 * 60), PageRequest.of(0, 50))) {
+            try {
+                cancellationService.cancelIfPending(order.getId());
+            } catch (RuntimeException ex) {
+                log.error("Stale order cancellation failed; continuing cleanup batch orderId={}",
+                        order.getId(), ex);
+            }
         }
-    }
-
-    private static Map<UUID, Integer> quantities(Order order) {
-        Map<UUID, Integer> quantities = new LinkedHashMap<>();
-        for (OrderItem item : order.getItems()) {
-            quantities.merge(item.getProductId(), item.getQuantity(), Integer::sum);
-        }
-        return quantities;
     }
 }

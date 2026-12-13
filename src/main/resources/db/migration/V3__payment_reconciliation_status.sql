@@ -1,0 +1,2 @@
+ALTER TABLE payments
+    MODIFY COLUMN status VARCHAR(40) NOT NULL;

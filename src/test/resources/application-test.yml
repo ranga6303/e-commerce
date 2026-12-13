@@ -3,12 +3,26 @@ spring:
     allow-bean-definition-overriding: true
   flyway:
     enabled: true
+  datasource:
+    hikari:
+      data-source-properties:
+        useAffectedRows: true
 
 app:
+  scheduling:
+    enabled: false
   razorpay:
     key-id: rzp_test_dummy
     key-secret: dummy_secret
     webhook-secret: dummy_webhook_secret
+    operation-timeout: 5s
+    retry-max-attempts: 1
+    retry-wait-duration: 50ms
+    retry-backoff-multiplier: 2.0
+    checkout-grace-period: 1s
+    http-connect-timeout: 200ms
+    http-read-timeout: 500ms
+    reconciliation-window: 0s
   jwt:
     secret: dummy_jwt_secret_for_testing_purposes_only_must_be_long_enough
     expiry-minutes: 60

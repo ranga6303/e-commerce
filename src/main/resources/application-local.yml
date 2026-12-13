@@ -1,13 +1,13 @@
 spring:
   datasource:
-    url: jdbc:mysql://127.0.0.1:3306/${MYSQL_DATABASE:ecommerce}?useSSL=false&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://127.0.0.1:3306/${MYSQL_DATABASE:ecommerce}?useSSL=false&allowPublicKeyRetrieval=true&useAffectedRows=true
     username: ${MYSQL_USER:user}
-    password: ${MYSQL_PASSWORD:password}
+    password: ${MYSQL_PASSWORD}
 
   flyway:
     enabled: true
-    user: root
-    password: ${MYSQL_ROOT_PASSWORD:rootpassword}
+    user: ${MYSQL_ROOT_USER:root}
+    password: ${MYSQL_ROOT_PASSWORD}
 
   data:
     redis:

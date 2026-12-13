@@ -1,0 +1,235 @@
+.
+├── .cursor
+│   └── rules
+│       └── architecture.mdc
+├── .env
+├── .env.example
+├── .gitattributes
+├── .github
+│   ├── copilot-instructions.md
+│   └── workflows
+│       └── ci.yml
+├── .gitignore
+├── .junie
+│   └── guidelines.md
+├── AGENTS.md
+├── HELP.md
+├── README.md
+├── TODO
+├── apis.http
+├── db-crash-test.js
+├── deploy
+│   └── docker
+│       ├── Dockerfile
+│       ├── docker-compose.yml
+│       ├── docker-compose.yml.bak
+│       └── prometheus.yml
+├── docs
+│   ├── 01-requirements.md
+│   ├── 02-ooad-uml-diagrams.md
+│   ├── 03-database-schema.md
+│   ├── 04-invariants-and-security.md
+│   ├── 05-api-contracts-and-errors.md
+│   └── adr
+│       ├── ADR-001-modulith.md
+│       ├── ADR-002-mysql-jpa.md
+│       └── ADR-003-razorpay.md
+├── http
+│   ├── AuthController
+│   │   └── AuthController.http
+│   ├── CartController
+│   │   └── CartController.http
+│   ├── CheckoutController
+│   │   └── CheckoutController.http
+│   ├── OrderController
+│   │   └── OrderController.http
+│   ├── ProductController
+│   │   └── ProductController.http
+│   └── RazorpayWebhookController
+│       └── RazorpayWebhookController.http
+├── load-test.js
+├── mvnw
+├── mvnw.cmd
+├── openapitools.json
+├── pom.xml
+├── project-tree.txt
+├── src
+│   ├── main
+│   │   ├── java
+│   │   │   └── com
+│   │   │       └── ramaking
+│   │   │           └── demo
+│   │   │               ├── DemoApplication.java
+│   │   │               ├── cart
+│   │   │               │   ├── api
+│   │   │               │   │   ├── CartItemDto.java
+│   │   │               │   │   ├── CartService.java
+│   │   │               │   │   ├── CartSummaryDto.java
+│   │   │               │   │   └── package-info.java
+│   │   │               │   ├── internal
+│   │   │               │   │   ├── controller
+│   │   │               │   │   │   └── CartController.java
+│   │   │               │   │   ├── entity
+│   │   │               │   │   │   ├── CartItem.java
+│   │   │               │   │   │   └── ShoppingCart.java
+│   │   │               │   │   ├── listener
+│   │   │               │   │   │   └── CartOrderPaidListener.java
+│   │   │               │   │   ├── repository
+│   │   │               │   │   │   ├── CartItemRepository.java
+│   │   │               │   │   │   └── ShoppingCartRepository.java
+│   │   │               │   │   └── service
+│   │   │               │   │       └── CartServiceImpl.java
+│   │   │               │   └── package-info.java
+│   │   │               ├── catalog
+│   │   │               │   ├── api
+│   │   │               │   │   ├── ProductCatalogService.java
+│   │   │               │   │   ├── ProductSnapshot.java
+│   │   │               │   │   ├── ProductSnapshotDto.java
+│   │   │               │   │   ├── StockReservationService.java
+│   │   │               │   │   ├── StockService.java
+│   │   │               │   │   └── package-info.java
+│   │   │               │   ├── internal
+│   │   │               │   │   ├── controller
+│   │   │               │   │   │   └── ProductController.java
+│   │   │               │   │   ├── entity
+│   │   │               │   │   │   └── Product.java
+│   │   │               │   │   ├── repository
+│   │   │               │   │   │   └── ProductRepository.java
+│   │   │               │   │   └── service
+│   │   │               │   │       ├── ProductCatalogServiceImpl.java
+│   │   │               │   │       └── StockServiceImpl.java
+│   │   │               │   └── package-info.java
+│   │   │               ├── common
+│   │   │               │   ├── config
+│   │   │               │   │   ├── JacksonConfig.java
+│   │   │               │   │   ├── OpenApiConfig.java
+│   │   │               │   │   ├── RedisCacheConfig.java
+│   │   │               │   │   └── SecurityConfig.java
+│   │   │               │   ├── exception
+│   │   │               │   │   ├── BadRequestException.java
+│   │   │               │   │   ├── ConflictException.java
+│   │   │               │   │   ├── GlobalExceptionHandler.java
+│   │   │               │   │   ├── InsufficientStockException.java
+│   │   │               │   │   ├── InvalidCursorException.java
+│   │   │               │   │   ├── InvalidIdempotencyKeyException.java
+│   │   │               │   │   ├── MissingIdempotencyKeyException.java
+│   │   │               │   │   ├── ProblemDetailFactory.java
+│   │   │               │   │   ├── ProblemDetailWriter.java
+│   │   │               │   │   ├── RateLimitExceededException.java
+│   │   │               │   │   ├── ResourceNotFoundException.java
+│   │   │               │   │   ├── UnauthorizedException.java
+│   │   │               │   │   └── UpstreamException.java
+│   │   │               │   ├── idempotency
+│   │   │               │   │   ├── IdempotencyKeyFilter.java
+│   │   │               │   │   └── IdempotencyKeys.java
+│   │   │               │   ├── package-info.java
+│   │   │               │   ├── persistence
+│   │   │               │   │   ├── BaseEntity.java
+│   │   │               │   │   ├── BinaryUuidConverter.java
+│   │   │               │   │   └── PersistenceConfig.java
+│   │   │               │   ├── security
+│   │   │               │   │   ├── JwtAuthenticationFilter.java
+│   │   │               │   │   ├── JwtProperties.java
+│   │   │               │   │   ├── JwtTokenProvider.java
+│   │   │               │   │   └── SecurityConfig.java
+│   │   │               │   └── web
+│   │   │               │       ├── CursorPage.java
+│   │   │               │       ├── KeysetCursor.java
+│   │   │               │       ├── RateLimitConfiguration.java
+│   │   │               │       ├── RateLimitFilter.java
+│   │   │               │       ├── RequestPaths.java
+│   │   │               │       └── TraceIdFilter.java
+│   │   │               ├── customer
+│   │   │               │   ├── api
+│   │   │               │   │   ├── CustomerDto.java
+│   │   │               │   │   ├── CustomerInfo.java
+│   │   │               │   │   ├── CustomerLookupService.java
+│   │   │               │   │   └── package-info.java
+│   │   │               │   ├── internal
+│   │   │               │   │   ├── controller
+│   │   │               │   │   │   └── AuthController.java
+│   │   │               │   │   ├── entity
+│   │   │               │   │   │   └── Customer.java
+│   │   │               │   │   ├── repository
+│   │   │               │   │   │   └── CustomerRepository.java
+│   │   │               │   │   └── service
+│   │   │               │   │       ├── AuthResponse.java
+│   │   │               │   │       └── CustomerAuthService.java
+│   │   │               │   └── package-info.java
+│   │   │               ├── integration
+│   │   │               │   ├── package-info.java
+│   │   │               │   └── razorpay
+│   │   │               │       ├── PaymentGateway.java
+│   │   │               │       ├── RazorpayAdapter.java
+│   │   │               │       ├── RazorpayProperties.java
+│   │   │               │       └── package-info.java
+│   │   │               └── order
+│   │   │                   ├── api
+│   │   │                   │   ├── OrderDto.java
+│   │   │                   │   ├── OrderPaidEvent.java
+│   │   │                   │   └── package-info.java
+│   │   │                   ├── internal
+│   │   │                   │   ├── controller
+│   │   │                   │   │   ├── CheckoutController.java
+│   │   │                   │   │   ├── OrderController.java
+│   │   │                   │   │   └── RazorpayWebhookController.java
+│   │   │                   │   ├── entity
+│   │   │                   │   │   ├── Order.java
+│   │   │                   │   │   ├── OrderItem.java
+│   │   │                   │   │   ├── OrderStatus.java
+│   │   │                   │   │   ├── Payment.java
+│   │   │                   │   │   └── PaymentStatus.java
+│   │   │                   │   ├── repository
+│   │   │                   │   │   ├── OrderRepository.java
+│   │   │                   │   │   └── PaymentRepository.java
+│   │   │                   │   └── service
+│   │   │                   │       ├── CheckoutTransactionService.java
+│   │   │                   │       ├── OrderService.java
+│   │   │                   │       ├── PaymentService.java
+│   │   │                   │       ├── StaleOrderCancellationService.java
+│   │   │                   │       └── StaleOrderCleanupJob.java
+│   │   │                   └── package-info.java
+│   │   └── resources
+│   │       ├── application-local.yml
+│   │       ├── application-prod.yml
+│   │       ├── application.yml
+│   │       ├── db
+│   │       │   └── migration
+│   │       │       ├── R__seed_reference_data.sql
+│   │       │       ├── V1__init_schema.sql
+│   │       │       ├── V2__create_outbox_table.sql
+│   │       │       └── V3__payment_reconciliation_status.sql
+│   │       ├── logback-spring.xml
+│   │       ├── static
+│   │       └── templates
+│   └── test
+│       ├── java
+│       │   └── com
+│       │       └── ramaking
+│       │           └── demo
+│       │               ├── ActuatorSmokeTest.java
+│       │               ├── ArchitectureTest.java
+│       │               ├── DemoApplicationTests.java
+│       │               ├── Stage3IntegrationTest.java
+│       │               ├── TestcontainersConfig.java
+│       │               ├── cart
+│       │               │   └── CartServiceImplTest.java
+│       │               ├── catalog
+│       │               │   └── StockServiceTest.java
+│       │               ├── customer
+│       │               │   └── CustomerAuthServiceTest.java
+│       │               ├── fixtures
+│       │               │   ├── CustomerFixtures.java
+│       │               │   └── ProductFixtures.java
+│       │               └── order
+│       │                   ├── CheckoutIT.java
+│       │                   ├── OrderConcurrencyTest.java
+│       │                   ├── PaymentWebhookIT.java
+│       │                   └── StaleOrderCleanupIT.java
+│       └── resources
+│           ├── application-test.yml
+│           ├── docker-java.properties
+│           └── wiremock
+└── stress-test.js
+
+78 directories, 155 files

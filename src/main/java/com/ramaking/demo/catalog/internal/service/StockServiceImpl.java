@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.Comparator;
 
 @Service
 public class StockServiceImpl implements StockService {
@@ -21,7 +22,11 @@ public class StockServiceImpl implements StockService {
     @Override
     @Transactional
     public void reserveStock(Map<UUID, Integer> productQuantities) {
-        productQuantities.forEach((id, quantity) -> {
+        productQuantities.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey(Comparator.comparing(UUID::toString)))
+                .forEach(entry -> {
+            UUID id = entry.getKey();
+            Integer quantity = entry.getValue();
             validateQuantity(quantity);
             if (productRepository.reserveStock(id, quantity) != 1) {
                 throw new InsufficientStockException();
@@ -32,7 +37,11 @@ public class StockServiceImpl implements StockService {
     @Override
     @Transactional
     public void releaseStock(Map<UUID, Integer> productQuantities) {
-        productQuantities.forEach((id, quantity) -> {
+        productQuantities.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey(Comparator.comparing(UUID::toString)))
+                .forEach(entry -> {
+            UUID id = entry.getKey();
+            Integer quantity = entry.getValue();
             validateQuantity(quantity);
             productRepository.releaseStock(id, quantity);
         });

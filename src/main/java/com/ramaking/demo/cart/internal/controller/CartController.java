@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -37,6 +38,13 @@ public class CartController {
         return cartService.addItem(customerId, request.productId(), request.quantity());
     }
 
+    @PutMapping("/items/{productId}")
+    CartSummaryDto replaceItem(@AuthenticationPrincipal UUID customerId,
+                               @PathVariable UUID productId,
+                               @Valid @RequestBody ReplaceCartItemRequest request) {
+        return cartService.replaceItem(customerId, productId, request.quantity());
+    }
+
     @DeleteMapping("/items/{productId}")
     ResponseEntity<Void> removeItem(@AuthenticationPrincipal UUID customerId, @PathVariable UUID productId) {
         cartService.removeItem(customerId, productId);
@@ -44,5 +52,8 @@ public class CartController {
     }
 
     public record AddCartItemRequest(UUID productId, @Min(1) int quantity) {
+    }
+
+    public record ReplaceCartItemRequest(@Min(1) int quantity) {
     }
 }

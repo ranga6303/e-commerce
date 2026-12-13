@@ -2,6 +2,10 @@ package com.ramaking.demo.order.internal.entity;
 
 public enum PaymentStatus {
     CREATED,
+    GATEWAY_ORDER_PENDING,
+    GATEWAY_ORDER_REQUIRES_RECONCILIATION,
+    GATEWAY_ORDER_MANUAL_REVIEW,
     CAPTURED,
-    FAILED
+    FAILED,
+    CAPTURED_REQUIRES_RECONCILIATION
 }

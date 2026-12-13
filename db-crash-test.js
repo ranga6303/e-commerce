@@ -9,7 +9,7 @@ export default function () {
   const unique = `${__VU}_${__ITER}_${Date.now()}`;
   const payload = JSON.stringify({
     email: `load_${unique}@test.com`,
-    password: 'Password123!',
+    password: __ENV.MYSQL_PASSWORD,
     fullName: `Load User ${unique}`,
   });
 

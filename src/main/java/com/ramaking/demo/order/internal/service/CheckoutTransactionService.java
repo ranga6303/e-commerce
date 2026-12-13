@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.time.Instant;
 import java.util.stream.Collectors;
 
 @Service
@@ -78,21 +79,77 @@ public class CheckoutTransactionService {
     }
 
     @Transactional
-    public void setGatewayOrder(Payment payment, String gatewayOrderId) {
-        payment.setRazorpayOrderId(gatewayOrderId);
+    public void beginGatewayOrderCreation(UUID orderId, String receipt, Instant startedAt, Instant deadline) {
+        Order order = orderRepository.findByIdForUpdate(orderId).orElseThrow();
+        Payment payment = paymentRepository.findByOrderIdForUpdate(order.getId()).orElseThrow();
+        if (order.getStatus() == com.ramaking.demo.order.internal.entity.OrderStatus.PENDING_PAYMENT
+                && payment.getStatus() == com.ramaking.demo.order.internal.entity.PaymentStatus.CREATED) {
+            payment.beginGatewayOrderCreation(receipt, startedAt, deadline);
+            paymentRepository.save(payment);
+        }
+    }
+
+    @Transactional
+    public void setGatewayOrder(UUID orderId, String gatewayOrderId) {
+        Order order = orderRepository.findByIdForUpdate(orderId).orElseThrow();
+        Payment payment = paymentRepository.findByOrderIdForUpdate(order.getId()).orElseThrow();
+        payment.resolveGatewayOrder(gatewayOrderId);
         paymentRepository.save(payment);
     }
 
     @Transactional
+    public void markGatewayOrderAmbiguous(UUID orderId) {
+        Order order = orderRepository.findByIdForUpdate(orderId).orElseThrow();
+        Payment payment = paymentRepository.findByOrderIdForUpdate(order.getId()).orElseThrow();
+        if (payment.getStatus() == com.ramaking.demo.order.internal.entity.PaymentStatus.GATEWAY_ORDER_PENDING) {
+            payment.markGatewayOrderAmbiguous();
+            paymentRepository.save(payment);
+        }
+    }
+
+    @Transactional
+    public void markGatewayOrderManualReview(UUID orderId) {
+        Order order = orderRepository.findByIdForUpdate(orderId).orElseThrow();
+        Payment payment = paymentRepository.findByOrderIdForUpdate(order.getId()).orElseThrow();
+        if (payment.getStatus() == com.ramaking.demo.order.internal.entity.PaymentStatus.GATEWAY_ORDER_REQUIRES_RECONCILIATION) {
+            payment.markGatewayOrderManualReview();
+            paymentRepository.save(payment);
+        }
+    }
+
+    @Transactional
+    public void promoteExpiredGatewayOperation(UUID orderId) {
+        Order order = orderRepository.findByIdForUpdate(orderId).orElseThrow();
+        Payment payment = paymentRepository.findByOrderIdForUpdate(order.getId()).orElseThrow();
+        if (payment.getStatus() == com.ramaking.demo.order.internal.entity.PaymentStatus.GATEWAY_ORDER_PENDING
+                && payment.getGatewayReconciliationDeadline() != null
+                && payment.getGatewayReconciliationDeadline().isBefore(Instant.now())) {
+            payment.markGatewayOrderAmbiguous();
+            paymentRepository.save(payment);
+        }
+    }
+
+    @Transactional
+    public void resolveGatewayOrder(UUID orderId, String gatewayOrderId) {
+        setGatewayOrder(orderId, gatewayOrderId);
+    }
+
+    @Transactional
     public void compensate(PendingCheckout checkout) {
-        if (!checkout.order().getStatus().equals(com.ramaking.demo.order.internal.entity.OrderStatus.PENDING_PAYMENT)) {
+        Order order = orderRepository.findByIdForUpdate(checkout.order().getId()).orElse(null);
+        if (order == null || !order.getStatus().equals(com.ramaking.demo.order.internal.entity.OrderStatus.PENDING_PAYMENT)) {
             return;
         }
-        checkout.order().cancel();
-        checkout.payment().markFailed(null);
+        Payment payment = paymentRepository.findByOrderIdForUpdate(order.getId()).orElse(null);
+        if (payment == null || (payment.getStatus() != com.ramaking.demo.order.internal.entity.PaymentStatus.CREATED
+                && payment.getStatus() != com.ramaking.demo.order.internal.entity.PaymentStatus.GATEWAY_ORDER_PENDING)) {
+            return;
+        }
+        order.cancel();
+        payment.markFailed(null);
         stockService.releaseStock(checkout.quantities());
-        orderRepository.save(checkout.order());
-        paymentRepository.save(checkout.payment());
+        orderRepository.save(order);
+        paymentRepository.save(payment);
     }
 
     public record PendingCheckout(Order order, Payment payment, boolean existing, Map<UUID, Integer> quantities) {

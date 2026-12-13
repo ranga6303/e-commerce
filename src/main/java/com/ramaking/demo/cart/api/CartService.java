@@ -8,5 +8,7 @@ public interface CartService {
 
     CartSummaryDto addItem(UUID customerId, UUID productId, int quantity);
 
+    CartSummaryDto replaceItem(UUID customerId, UUID productId, int quantity);
+
     void removeItem(UUID customerId, UUID productId);
 }

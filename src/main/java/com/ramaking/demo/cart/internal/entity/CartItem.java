@@ -37,4 +37,6 @@ public class CartItem extends BaseEntity {
     public int getQuantity() { return quantity; }
 
     void increase(int amount) { quantity += amount; }
+
+    void replaceQuantity(int quantity) { this.quantity = quantity; }
 }

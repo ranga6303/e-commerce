@@ -19,7 +19,9 @@ The application owning this schema uses the root package `com.ramaking.demo`.
     * Index: `idx_orders_status_created (status, created_at)` (for 30-min stale order cleanup)
 6. `order_items` (`id BINARY(16) PK`, `order_id BINARY(16) FK`, `product_id BINARY(16) FK`, `product_title_snapshot VARCHAR(200)`, `quantity INT CHECK (> 0)`, `price_at_purchase_in_paise BIGINT CHECK (> 0)`)
     * Index: `idx_order_items_order (order_id)`
-7. `payments` (`id BINARY(16) PK`, `order_id BINARY(16) UNIQUE FK`, `razorpay_order_id VARCHAR(100) UNIQUE`, `razorpay_payment_id VARCHAR(100) UNIQUE`, `razorpay_event_id VARCHAR(100) UNIQUE`, `amount_in_paise BIGINT CHECK (> 0)`, `status VARCHAR(20)`, `created_at`, `updated_at`)
+7. `payments` (`id BINARY(16) PK`, `order_id BINARY(16) UNIQUE FK`, `razorpay_order_id VARCHAR(100) UNIQUE`, `razorpay_payment_id VARCHAR(100) UNIQUE`, legacy `razorpay_event_id VARCHAR(100) UNIQUE`, `amount_in_paise BIGINT CHECK (> 0)`, `status VARCHAR(40)`, `created_at`, `updated_at`). The legacy event column is retained for compatibility.
+8. `processed_webhook_events` (`id BINARY(16) PK`, `provider VARCHAR(30)`, `event_id VARCHAR(100)`, `payment_id BINARY(16) FK`, `event_type VARCHAR(80)`, `received_at`, `processed_at`, `processing_outcome VARCHAR(80)`, unique `(provider, event_id)`). V4 backfills the latest legacy event ID from each payment as `LEGACY`.
+9. V5 adds durable gateway-order reconciliation metadata to `payments`: `gateway_receipt VARCHAR(40)`, `gateway_operation_started_at`, and `gateway_reconciliation_deadline`. These fields support ambiguous Razorpay order creation handling without changing V1–V4.
 
 ## 3. Direct MySQL Admin Cheat Sheet (No Admin UI)
 * **Add Product:** `INSERT INTO products (id, title, description, price_in_paise, stock_quantity, is_active) VALUES (UUID_TO_BIN(UUID()), 'Mechanical Keyboard', 'Tactile switches', 499900, 25, TRUE);`

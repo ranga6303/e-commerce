@@ -4,55 +4,127 @@ import com.ramaking.demo.common.exception.UpstreamException;
 import com.ramaking.demo.common.web.CursorPage;
 import com.ramaking.demo.common.web.KeysetCursor;
 import com.ramaking.demo.integration.razorpay.PaymentGateway;
+import com.ramaking.demo.integration.razorpay.RazorpayProperties;
 import com.ramaking.demo.order.api.OrderDto;
 import com.ramaking.demo.order.internal.entity.Order;
 import com.ramaking.demo.order.internal.entity.Payment;
 import com.ramaking.demo.order.internal.repository.OrderRepository;
 import com.ramaking.demo.order.internal.repository.PaymentRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.UUID;
 
 @Service
 public class OrderService {
 
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
+
     private final CheckoutTransactionService checkoutTransactions;
     private final PaymentGateway paymentGateway;
     private final OrderRepository orderRepository;
     private final PaymentRepository paymentRepository;
+    private final RazorpayProperties razorpayProperties;
 
     public OrderService(CheckoutTransactionService checkoutTransactions,
                         PaymentGateway paymentGateway,
                         OrderRepository orderRepository,
-                        PaymentRepository paymentRepository) {
+                        PaymentRepository paymentRepository,
+                        RazorpayProperties razorpayProperties) {
         this.checkoutTransactions = checkoutTransactions;
         this.paymentGateway = paymentGateway;
         this.orderRepository = orderRepository;
         this.paymentRepository = paymentRepository;
+        this.razorpayProperties = razorpayProperties;
     }
 
     public OrderDto initiateCheckout(UUID customerId, String idempotencyKey, String shippingAddress) {
-        CheckoutTransactionService.PendingCheckout checkout = checkoutTransactions
-                .createPending(customerId, idempotencyKey, shippingAddress);
+        CheckoutTransactionService.PendingCheckout checkout;
+        try {
+            checkout = checkoutTransactions.createPending(customerId, idempotencyKey, shippingAddress);
+        } catch (DataIntegrityViolationException race) {
+            // A concurrent request may have won the database unique key race after both
+            // transactions observed no existing order. Re-read the authoritative row.
+            checkout = orderRepository.findByCustomerIdAndIdempotencyKey(customerId, idempotencyKey)
+                    .map(order -> new CheckoutTransactionService.PendingCheckout(order,
+                            paymentRepository.findByOrderId(order.getId()).orElse(null), true, java.util.Map.of()))
+                    .orElseThrow(() -> race);
+        }
         if (checkout.existing()) {
             return toDto(checkout.order(), checkout.payment());
         }
+        String receipt = checkout.order().getId().toString();
+        checkoutTransactions.beginGatewayOrderCreation(checkout.order().getId(), receipt, Instant.now(),
+                Instant.now().plus(razorpayProperties.getReconciliationWindow()));
+        CompletableFuture<PaymentGateway.GatewayOrder> gatewayFuture = null;
         try {
-            PaymentGateway.GatewayOrder gatewayOrder = paymentGateway
-                    .createGatewayOrder(checkout.order().getTotalInPaise(), checkout.order().getId())
-                    .get(4, java.util.concurrent.TimeUnit.SECONDS);
-            checkoutTransactions.setGatewayOrder(checkout.payment(), gatewayOrder.id());
+            gatewayFuture = paymentGateway.createGatewayOrder(checkout.order().getTotalInPaise(), checkout.order().getId());
+            PaymentGateway.GatewayOrder gatewayOrder = gatewayFuture.get(
+                    razorpayProperties.effectiveCheckoutDeadline().toMillis(), TimeUnit.MILLISECONDS);
+            if (gatewayOrder.amountInPaise() != checkout.order().getTotalInPaise()
+                    || !"INR".equals(gatewayOrder.currency())) {
+                throw new PaymentGateway.GatewayRejectedException(
+                        "Gateway order amount or currency does not match checkout");
+            }
+            checkoutTransactions.setGatewayOrder(checkout.order().getId(), gatewayOrder.id());
+            checkout.payment().resolveGatewayOrder(gatewayOrder.id());
             return toDto(checkout.order(), checkout.payment());
+        } catch (PaymentGateway.GatewayRejectedException ex) {
+            checkoutTransactions.compensate(checkout);
+            throw new UpstreamException("Payment provider rejected checkout", ex);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            checkoutTransactions.compensate(checkout);
+            cancelGatewayFuture(gatewayFuture, checkout.order().getId(), ex);
+            if (isAmbiguous(ex)) {
+                checkoutTransactions.markGatewayOrderAmbiguous(checkout.order().getId());
+            } else {
+                checkoutTransactions.compensate(checkout);
+            }
             throw new UpstreamException("Payment provider request failed", ex);
-        } catch (ExecutionException | java.util.concurrent.TimeoutException | CompletionException ex) {
-            checkoutTransactions.compensate(checkout);
+        } catch (ExecutionException | java.util.concurrent.TimeoutException | CompletionException
+                 | CancellationException ex) {
+            cancelGatewayFuture(gatewayFuture, checkout.order().getId(), ex);
+            if (isAmbiguous(ex)) {
+                checkoutTransactions.markGatewayOrderAmbiguous(checkout.order().getId());
+            } else {
+                checkoutTransactions.compensate(checkout);
+            }
             throw new UpstreamException("Payment provider request failed", ex);
+        }
+    }
+
+    private boolean isAmbiguous(Throwable failure) {
+        Throwable current = failure;
+        while (current != null) {
+            if (current instanceof PaymentGateway.GatewayAmbiguousException
+                    || current instanceof java.util.concurrent.TimeoutException
+                    || current instanceof java.io.IOException) {
+                return true;
+            }
+            if (current instanceof PaymentGateway.GatewayRejectedException) {
+                return false;
+            }
+            current = current.getCause();
+        }
+        return true;
+    }
+
+    private void cancelGatewayFuture(CompletableFuture<?> gatewayFuture, UUID orderId, Throwable failure) {
+        if (gatewayFuture != null && !gatewayFuture.isDone()) {
+            boolean cancelled = gatewayFuture.cancel(true);
+            log.warn("Gateway checkout future cancelled after failure orderId={} cancelled={} cause={}",
+                    orderId, cancelled, failure.toString());
+        } else {
+            log.warn("Gateway checkout failed orderId={} cause={}", orderId, failure.toString());
         }
     }
 
