@@ -10,6 +10,9 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.ramaking.demo.common.security.JwtTokenProvider;
+import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -23,6 +26,7 @@ import static org.hamcrest.Matchers.containsString;
 class ActuatorSmokeTest {
 
     @Autowired MockMvc mockMvc;
+    @Autowired JwtTokenProvider jwtTokenProvider;
 
     @DynamicPropertySource
     static void containerProperties(DynamicPropertyRegistry registry) {
@@ -45,7 +49,7 @@ class ActuatorSmokeTest {
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("UP")));
-        mockMvc.perform(get("/actuator/prometheus"))
+        mockMvc.perform(get("/actuator/prometheus").header("X-Operational-Token", "test-operational-token"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("jvm_memory")));
     }
@@ -54,5 +58,12 @@ class ActuatorSmokeTest {
     void operationalMetricsRequireAuthentication() throws Exception {
         mockMvc.perform(get("/actuator/prometheus"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void customerJwtCannotAccessOperationalMetrics() throws Exception {
+        mockMvc.perform(get("/actuator/prometheus")
+                        .header("Authorization", "Bearer " + jwtTokenProvider.generateToken(UUID.randomUUID())))
+                .andExpect(status().isForbidden());
     }
 }

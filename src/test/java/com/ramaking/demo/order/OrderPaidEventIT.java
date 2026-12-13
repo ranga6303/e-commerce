@@ -10,6 +10,7 @@ import com.ramaking.demo.customer.internal.entity.Customer;
 import com.ramaking.demo.customer.internal.repository.CustomerRepository;
 import com.ramaking.demo.integration.razorpay.PaymentGateway;
 import com.ramaking.demo.order.internal.entity.Order;
+import com.ramaking.demo.order.internal.entity.OrderItem;
 import com.ramaking.demo.order.internal.entity.Payment;
 import com.ramaking.demo.order.internal.entity.PaymentStatus;
 import com.ramaking.demo.order.internal.repository.OrderRepository;
@@ -43,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
@@ -105,7 +107,7 @@ class OrderPaidEventIT {
                     .getStatus() == PaymentStatus.CAPTURED);
             listenerEntered.countDown();
             return invocation.callRealMethod();
-        }).when(cartService).clearCart(fixture.customerId());
+        }).when(cartService).consumePaidOrderItems(eq(fixture.customerId()), anyList());
 
         invokeCaptured(fixture, "successful-event");
 
@@ -153,7 +155,7 @@ class OrderPaidEventIT {
             invocation.callRealMethod();
             failedListenerEntered.countDown();
             throw new IllegalStateException("deterministic cart listener failure");
-        }).when(cartService).clearCart(fixture.customerId());
+        }).when(cartService).consumePaidOrderItems(eq(fixture.customerId()), anyList());
 
         invokeCaptured(fixture, "recovery-event");
 
@@ -189,7 +191,7 @@ class OrderPaidEventIT {
 
         assertThat(listenerEntered.await(5, TimeUnit.SECONDS)).isTrue();
         await(() -> completedPublicationCount() == 1);
-        verify(cartService, times(1)).clearCart(fixture.customerId());
+        verify(cartService, times(1)).consumePaidOrderItems(eq(fixture.customerId()), anyList());
         assertThat(totalPublicationCount()).isEqualTo(1);
         assertThat(cartItemCount(fixture.customerId())).isZero();
     }
@@ -213,6 +215,50 @@ class OrderPaidEventIT {
         assertThat(cartItemCount(late.customerId())).isEqualTo(1);
     }
 
+    @Test
+    void paymentCleanupPreservesCartMutationMadeAfterCheckoutSnapshot() throws Exception {
+        Fixture fixture = fixture("mutation");
+        CountDownLatch listenerEntered = new CountDownLatch(1);
+        CountDownLatch allowListener = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            listenerEntered.countDown();
+            assertThat(allowListener.await(5, TimeUnit.SECONDS)).isTrue();
+            return invocation.callRealMethod();
+        }).when(cartService).consumePaidOrderItems(eq(fixture.customerId()), anyList());
+
+        invokeCaptured(fixture, "mutation-event");
+        assertThat(listenerEntered.await(5, TimeUnit.SECONDS)).isTrue();
+        cartService.addItem(fixture.customerId(), productIdFor(fixture), 1);
+        allowListener.countDown();
+
+        await(() -> completedPublicationCount() == 1);
+        assertThat(cartItemCount(fixture.customerId())).isEqualTo(1);
+        assertThat(cartQuantity(fixture.customerId())).isEqualTo(2);
+    }
+
+    @Test
+    void paymentCleanupPreservesProductRemovedAndReaddedAfterCheckoutSnapshot() throws Exception {
+        Fixture fixture = fixture("readd");
+        CountDownLatch listenerEntered = new CountDownLatch(1);
+        CountDownLatch allowListener = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            listenerEntered.countDown();
+            assertThat(allowListener.await(5, TimeUnit.SECONDS)).isTrue();
+            return invocation.callRealMethod();
+        }).when(cartService).consumePaidOrderItems(eq(fixture.customerId()), anyList());
+
+        invokeCaptured(fixture, "readd-event");
+        assertThat(listenerEntered.await(5, TimeUnit.SECONDS)).isTrue();
+        UUID productId = productIdFor(fixture);
+        cartService.removeItem(fixture.customerId(), productId);
+        cartService.addItem(fixture.customerId(), productId, 1);
+        allowListener.countDown();
+
+        await(() -> completedPublicationCount() == 1);
+        assertThat(cartItemCount(fixture.customerId())).isEqualTo(1);
+        assertThat(cartQuantity(fixture.customerId())).isEqualTo(1);
+    }
+
     private Fixture fixture(String key) {
         UUID customerId = UUID.randomUUID();
         UUID otherCustomerId = UUID.randomUUID();
@@ -229,6 +275,10 @@ class OrderPaidEventIT {
         cartService.addItem(otherCustomerId, otherProduct.getId(), 1);
 
         Order order = orderRepository.save(new Order(customerId, 2_000L, "Address", key + "-idempotency"));
+        var cartItem = shoppingCartRepository.findByCustomerId(customerId).orElseThrow().getItems().get(0);
+        order.addItem(new OrderItem(order, product.getId(), product.getTitle(), 1, product.getPriceInPaise(),
+                cartItem.getId(), cartItem.getVersion()));
+        orderRepository.save(order);
         Payment payment = new Payment(order, 2_000L);
         payment.setRazorpayOrderId(key + "-gateway-order");
         paymentRepository.save(payment);
@@ -253,13 +303,22 @@ class OrderPaidEventIT {
         doAnswer(invocation -> {
             entered.countDown();
             return invocation.callRealMethod();
-        }).when(cartService).clearCart(customerId);
+        }).when(cartService).consumePaidOrderItems(eq(customerId), anyList());
         return entered;
     }
 
     private int cartItemCount(UUID customerId) {
         return shoppingCartRepository.findByCustomerId(customerId)
                 .map(cart -> cart.getItems().size()).orElse(0);
+    }
+
+    private int cartQuantity(UUID customerId) {
+        return shoppingCartRepository.findByCustomerId(customerId).orElseThrow().getItems().stream()
+                .mapToInt(com.ramaking.demo.cart.internal.entity.CartItem::getQuantity).sum();
+    }
+
+    private UUID productIdFor(Fixture fixture) {
+        return orderRepository.findWithItemsById(fixture.orderId()).orElseThrow().getItems().get(0).getProductId();
     }
 
     private long totalPublicationCount() {

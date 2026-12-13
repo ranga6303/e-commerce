@@ -3,6 +3,8 @@ package com.ramaking.demo.order;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.ramaking.demo.cart.api.CartItemDto;
 import com.ramaking.demo.cart.api.CartSummaryDto;
+import com.ramaking.demo.cart.api.CartCheckoutItem;
+import com.ramaking.demo.cart.api.CartCheckoutSnapshot;
 import com.ramaking.demo.cart.internal.service.CartServiceImpl;
 import com.ramaking.demo.catalog.api.ProductCatalogService;
 import com.ramaking.demo.catalog.api.ProductSnapshot;
@@ -109,6 +111,8 @@ class CheckoutIT {
         reset(cartService, productCatalogService, stockService, paymentGateway);
         when(cartService.getCart(customerId)).thenReturn(new CartSummaryDto(null,
                 java.util.List.of(new CartItemDto(productId, "Book", 1_000L, 2, 2_000L)), 2_000L));
+        when(cartService.checkoutSnapshot(customerId)).thenReturn(new CartCheckoutSnapshot(customerId,
+                java.util.List.of(new CartCheckoutItem(UUID.randomUUID(), 0L, productId, 2))));
         when(productCatalogService.getProductSnapshots(any())).thenReturn(Map.of(productId,
                 new ProductSnapshot(productId, "Book", 1_000L, 10, true)));
         wireMock.resetAll();

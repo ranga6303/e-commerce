@@ -56,9 +56,9 @@ class FlywayMigrationIT {
     void migratesEmptyDatabaseToLatestSchemaAndValidatesStructure() {
         Flyway flyway = migrateToLatest();
 
-        assertThat(currentVersion()).isEqualTo("5");
+        assertThat(currentVersion()).isEqualTo("6");
         assertThat(count("products")).isEqualTo(3);
-        assertThat(count("flyway_schema_history")).isEqualTo(6);
+        assertThat(count("flyway_schema_history")).isEqualTo(7);
         flyway.validate();
 
         assertThat(columnLength("payments", "status")).isEqualTo(40);
@@ -71,6 +71,9 @@ class FlywayMigrationIT {
         assertThat(uniqueConstraintExists("processed_webhook_events", "uk_processed_webhook_provider_event"))
                 .isTrue();
         assertThat(indexExists("orders", "idx_orders_customer_cursor")).isTrue();
+        assertThat(columnExists("order_items", "cart_item_id")).isTrue();
+        assertThat(columnExists("order_items", "cart_item_version")).isTrue();
+        assertThat(indexExists("order_items", "idx_order_items_cart_snapshot")).isTrue();
     }
 
     @Test

@@ -1,6 +1,8 @@
 package com.ramaking.demo.order;
 
 import com.ramaking.demo.cart.api.CartItemDto;
+import com.ramaking.demo.cart.api.CartCheckoutItem;
+import com.ramaking.demo.cart.api.CartCheckoutSnapshot;
 import com.ramaking.demo.cart.api.CartSummaryDto;
 import com.ramaking.demo.cart.internal.service.CartServiceImpl;
 import com.ramaking.demo.catalog.api.ProductCatalogService;
@@ -94,6 +96,9 @@ class OrderConcurrencyTest {
 
         when(cartService.getCart(any())).thenAnswer(invocation ->
                 new CartSummaryDto(null, List.of(new CartItemDto(productId, "Concurrency Product", 100L, 1, 100L)), 100L));
+        when(cartService.checkoutSnapshot(any())).thenAnswer(invocation ->
+                new CartCheckoutSnapshot(invocation.getArgument(0), List.of(
+                        new CartCheckoutItem(UUID.randomUUID(), 0L, productId, 1))));
         when(productCatalogService.getProductSnapshots(any())).thenReturn(
                 java.util.Map.of(productId, new ProductSnapshot(productId, "Concurrency Product", 100L, 10, true)));
         when(paymentGateway.createGatewayOrder(anyLong(), any()))
@@ -155,6 +160,14 @@ class OrderConcurrencyTest {
             return new CartSummaryDto(null, List.of(
                     new CartItemDto(first, "First", 100L, 1, 100L),
                     new CartItemDto(second, "Second", 100L, 1, 100L)), 200L);
+        });
+        when(cartService.checkoutSnapshot(any())).thenAnswer(invocation -> {
+            UUID customerId = invocation.getArgument(0);
+            UUID first = customerIds.get(0).equals(customerId) ? firstProduct : secondProduct;
+            UUID second = first.equals(firstProduct) ? secondProduct : firstProduct;
+            return new CartCheckoutSnapshot(customerId, List.of(
+                    new CartCheckoutItem(UUID.randomUUID(), 0L, first, 1),
+                    new CartCheckoutItem(UUID.randomUUID(), 0L, second, 1)));
         });
         when(productCatalogService.getProductSnapshots(any())).thenReturn(java.util.Map.of(
                 firstProduct, new ProductSnapshot(firstProduct, "First", 100L, 1, true),
