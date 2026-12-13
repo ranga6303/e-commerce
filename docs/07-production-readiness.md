@@ -77,12 +77,15 @@ a deployment/server configuration requirement.
   `app.log` (commit `a6de769`). The value is intentionally not reproduced.
   The file must be removed from tracking; history rewriting requires explicit
   approval because the remote is no longer empty.
-- Trivy `0.58.1` filesystem scanning found and prompted the Spring Boot fix
-  above and one low Dockerfile recommendation for a `HEALTHCHECK`; the latter
-  is accepted because the minimal runtime image has no HTTP probe utility.
-  Trivy emitted a non-fatal cloud-policy parser warning. Dependency scanning
-  and image scanning must be recorded from their executed outputs; no clean
-  result is claimed here without that run.
+- Trivy `0.58.1` filesystem scanning after the Spring Boot fix reports zero
+  vulnerabilities and zero secrets. The final `batch-g1` image scan, run from
+  a Docker-saved tarball with OS-package and secret scanners, reports zero
+  high/critical vulnerabilities and zero secrets. A broader Java-library image
+  scan timed out while walking a layer; Maven dependency scanning remains the
+  authoritative Java-library result. The initial scan also reported a low
+  Dockerfile `HEALTHCHECK` recommendation, accepted because the minimal
+  runtime image has no HTTP probe utility. Trivy emitted a non-fatal cloud
+  policy parser warning.
 - CodeQL and ZAP were not silently skipped: local binaries/actions are not
   available in this environment. CodeQL requires a GitHub workflow and plan
   check; ZAP requires the disposable profile to be running. Their status is
