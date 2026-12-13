@@ -9,6 +9,8 @@ spring:
         useAffectedRows: true
 
 app:
+  operational:
+    token: test-operational-token
   scheduling:
     enabled: false
   razorpay:
