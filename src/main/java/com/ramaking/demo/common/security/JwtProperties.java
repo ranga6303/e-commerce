@@ -16,7 +16,13 @@ public class JwtProperties {
     private String secret;
 
     @Positive
-    private long expiryMinutes = 1440;
+    private long expiryMinutes = 15;
+
+    @NotBlank
+    private String issuer = "minimal-ecommerce-service";
+
+    @NotBlank
+    private String audience = "minimal-ecommerce-api";
 
     public String getSecret() {
         return secret;
@@ -33,4 +39,9 @@ public class JwtProperties {
     public void setExpiryMinutes(long expiryMinutes) {
         this.expiryMinutes = expiryMinutes;
     }
+
+    public String getIssuer() { return issuer; }
+    public void setIssuer(String issuer) { this.issuer = issuer; }
+    public String getAudience() { return audience; }
+    public void setAudience(String audience) { this.audience = audience; }
 }

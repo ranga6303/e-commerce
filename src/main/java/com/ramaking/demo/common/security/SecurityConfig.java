@@ -63,8 +63,10 @@ public class SecurityConfig {
     @Bean
     JwtAuthenticationFilter jwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider,
                                                      ProblemDetailWriter problemDetailWriter,
-                                                     OperationalEndpointProperties operationalEndpointProperties) {
-        return new JwtAuthenticationFilter(jwtTokenProvider, problemDetailWriter, operationalEndpointProperties);
+                                                     OperationalEndpointProperties operationalEndpointProperties,
+                                                     AccessTokenRevocationStore revocationStore) {
+        return new JwtAuthenticationFilter(jwtTokenProvider, problemDetailWriter, operationalEndpointProperties,
+                revocationStore);
     }
 
     @Bean

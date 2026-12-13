@@ -90,6 +90,7 @@ app:
   rate-limit:
     product-requests-per-minute: ${RATE_LIMIT_PRODUCT_REQUESTS_PER_MINUTE:100}
     checkout-requests-per-minute: ${RATE_LIMIT_CHECKOUT_REQUESTS_PER_MINUTE:5}
+    auth-requests-per-minute: ${RATE_LIMIT_AUTH_REQUESTS_PER_MINUTE:20}
     refill-period: ${RATE_LIMIT_REFILL_PERIOD:1m}
   razorpay:
     key-id: ${RAZORPAY_KEY_ID}
@@ -106,4 +107,24 @@ app:
     reconciliation-window: ${RAZORPAY_RECONCILIATION_WINDOW:30m}
   jwt:
     secret: ${JWT_SECRET}
-    expiry-minutes: 1440
+    expiry-minutes: ${JWT_ACCESS_TOKEN_MINUTES:15}
+    issuer: ${JWT_ISSUER:minimal-ecommerce-service}
+    audience: ${JWT_AUDIENCE:minimal-ecommerce-api}
+  authentication:
+    refresh-token-lifetime: ${AUTH_REFRESH_TOKEN_LIFETIME:7d}
+    verification-token-lifetime: ${AUTH_VERIFICATION_TOKEN_LIFETIME:24h}
+    password-reset-token-lifetime: ${AUTH_PASSWORD_RESET_TOKEN_LIFETIME:15m}
+    refresh-cookie-name: ${AUTH_REFRESH_COOKIE_NAME:refresh_token}
+    secure-cookie: ${AUTH_SECURE_COOKIE:true}
+    same-site: ${AUTH_COOKIE_SAME_SITE:Strict}
+  email:
+    provider: ${EMAIL_PROVIDER:logging}
+    host: ${EMAIL_HOST:localhost}
+    port: ${EMAIL_PORT:1025}
+    username: ${EMAIL_USERNAME:}
+    password: ${EMAIL_PASSWORD:}
+    from-address: ${EMAIL_FROM_ADDRESS:no-reply@localhost.test}
+    from-name: ${EMAIL_FROM_NAME:Minimal E-Commerce}
+    public-base-url: ${PUBLIC_APP_URL:http://localhost:8080}
+    verification-path: ${EMAIL_VERIFICATION_PATH:/verify-email}
+    password-reset-path: ${EMAIL_PASSWORD_RESET_PATH:/reset-password}

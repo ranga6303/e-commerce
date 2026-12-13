@@ -27,6 +27,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private final ProblemDetailWriter problemDetailWriter;
     private final BucketConfiguration productConfiguration;
     private final BucketConfiguration checkoutConfiguration;
+    private final BucketConfiguration authConfiguration;
 
     public RateLimitFilter(ProxyManager<byte[]> proxyManager,
                            RateLimitProperties rateLimitProperties,
@@ -37,6 +38,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 rateLimitProperties.productRequestsPerMinute(), rateLimitProperties.refillPeriod());
         this.checkoutConfiguration = RateLimitConfiguration.tokensPerMinute(
                 rateLimitProperties.checkoutRequestsPerMinute(), rateLimitProperties.refillPeriod());
+        this.authConfiguration = RateLimitConfiguration.tokensPerMinute(
+                rateLimitProperties.authRequestsPerMinute(), rateLimitProperties.refillPeriod());
     }
 
     @Override
@@ -44,7 +47,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
                                     @NonNull HttpServletResponse response,
                                     @NonNull FilterChain filterChain) throws ServletException, IOException {
         String path = RequestPaths.pathWithinApplication(request);
-        if (isProductCatalog(path)) {
+        if (isAuth(path)) {
+            if (!consume(response, request, "rl:auth:" + clientIp(request), authConfiguration)) return;
+        } else if (isProductCatalog(path)) {
             if (!consume(response, request, "rl:products:" + clientIp(request), productConfiguration)) {
                 return;
             }
@@ -83,6 +88,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static boolean isProductCatalog(String path) {
         return "/api/v1/products".equals(path) || path.startsWith("/api/v1/products/");
     }
+
+    private static boolean isAuth(String path) { return path.startsWith("/api/v1/auth/"); }
 
     private static boolean isCheckout(HttpServletRequest request, String path) {
         return "POST".equalsIgnoreCase(request.getMethod()) && "/api/v1/checkout".equals(path);

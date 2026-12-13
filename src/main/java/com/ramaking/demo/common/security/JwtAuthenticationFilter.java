@@ -2,6 +2,7 @@ package com.ramaking.demo.common.security;
 
 import com.ramaking.demo.common.exception.ProblemDetailFactory;
 import com.ramaking.demo.common.exception.ProblemDetailWriter;
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -28,12 +29,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenProvider jwtTokenProvider;
     private final ProblemDetailWriter problemDetailWriter;
     private final OperationalEndpointProperties operationalEndpointProperties;
+    private final AccessTokenRevocationStore revocationStore;
 
     public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider, ProblemDetailWriter problemDetailWriter,
                                    OperationalEndpointProperties operationalEndpointProperties) {
+        this(jwtTokenProvider, problemDetailWriter, operationalEndpointProperties, null);
+    }
+
+    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider, ProblemDetailWriter problemDetailWriter,
+                                   OperationalEndpointProperties operationalEndpointProperties,
+                                   AccessTokenRevocationStore revocationStore) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.problemDetailWriter = problemDetailWriter;
         this.operationalEndpointProperties = operationalEndpointProperties;
+        this.revocationStore = revocationStore;
     }
 
     @Override
@@ -69,7 +78,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         try {
-            UUID customerId = jwtTokenProvider.parseCustomerId(token);
+            Claims claims = jwtTokenProvider.parseClaims(token);
+            String sessionId = claims.get("sid", String.class);
+            if (sessionId != null && revocationStore != null && revocationStore.isSessionRevoked(sessionId)) {
+                problemDetailWriter.write(response, ProblemDetailFactory.unauthorized(request, "Invalid or expired JWT"));
+                return;
+            }
+            UUID customerId = UUID.fromString(claims.getSubject());
             UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                     customerId,
                     null,
@@ -79,6 +94,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         } catch (JwtException | IllegalArgumentException ex) {
             SecurityContextHolder.clearContext();
             problemDetailWriter.write(response, ProblemDetailFactory.unauthorized(request, "Invalid or expired JWT"));
+        } catch (RuntimeException ex) {
+            SecurityContextHolder.clearContext();
+            problemDetailWriter.write(response, ProblemDetailFactory.create(
+                    HttpStatus.SERVICE_UNAVAILABLE, "Authentication service is temporarily unavailable",
+                    "AUTHENTICATION_UNAVAILABLE", request));
         }
     }
 

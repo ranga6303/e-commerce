@@ -21,6 +21,9 @@ public class Customer extends BaseEntity {
     @Column(name = "default_address")
     private String defaultAddress;
 
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified;
+
     protected Customer() {
     }
 
@@ -35,4 +38,6 @@ public class Customer extends BaseEntity {
     public String getEmail() { return email; }
     public String getPasswordHash() { return passwordHash; }
     public String getDefaultAddress() { return defaultAddress; }
+    public boolean isEmailVerified() { return emailVerified; }
+    public void markEmailVerified() { this.emailVerified = true; }
 }

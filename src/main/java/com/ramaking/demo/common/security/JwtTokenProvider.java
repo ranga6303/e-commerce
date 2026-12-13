@@ -16,6 +16,8 @@ public class JwtTokenProvider {
 
     private final SecretKey secretKey;
     private final long expiryMillis;
+    private final String issuer;
+    private final String audience;
 
     public JwtTokenProvider(JwtProperties properties) {
         byte[] secretBytes = properties.getSecret().getBytes(StandardCharsets.UTF_8);
@@ -24,24 +26,39 @@ public class JwtTokenProvider {
         }
         this.secretKey = Keys.hmacShaKeyFor(secretBytes);
         this.expiryMillis = properties.getExpiryMinutes() * 60_000L;
+        this.issuer = properties.getIssuer();
+        this.audience = properties.getAudience();
     }
 
     public String generateToken(UUID customerId) {
+        return generateAccessToken(customerId, null);
+    }
+
+    public String generateAccessToken(UUID customerId, UUID sessionId) {
         Instant issuedAt = Instant.now();
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .subject(customerId.toString())
+                .issuer(issuer)
+                .audience().add(audience).and()
+                .id(UUID.randomUUID().toString())
                 .issuedAt(Date.from(issuedAt))
-                .expiration(Date.from(issuedAt.plusMillis(expiryMillis)))
-                .signWith(secretKey)
-                .compact();
+                .expiration(Date.from(issuedAt.plusMillis(expiryMillis)));
+        if (sessionId != null) builder.claim("sid", sessionId.toString());
+        return builder.signWith(secretKey).compact();
     }
 
     public UUID parseCustomerId(String token) {
-        Claims claims = Jwts.parser()
+        Claims claims = parseClaims(token);
+        return claims.getSubject() == null ? null : UUID.fromString(claims.getSubject());
+    }
+
+    public Claims parseClaims(String token) {
+        return Jwts.parser()
                 .verifyWith(secretKey)
+                .requireIssuer(issuer)
+                .requireAudience(audience)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
-        return UUID.fromString(claims.getSubject());
     }
 }
