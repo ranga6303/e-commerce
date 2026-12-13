@@ -50,3 +50,47 @@ Before finishing any task, ensure:
 * **Batch C complete (P5.8/P5.9):** Redis-backed Bucket4j limits, concurrent bucket atomicity, refill recovery, identity separation, sanitized RFC 7807 validation/method/media-type errors, trace IDs, and Redis startup-failure policy are covered by real MySQL/Redis integration tests. Scheduled stale-order cleanup and gateway reconciliation are covered through a dedicated scheduler-enabled integration context; normal tests keep scheduling disabled, and the dedicated context stops its scheduler tasks after execution. Cleanup preserves non-expired/paid/cancelled orders, releases stock once, respects the 50-item batch boundary, continues after per-order failure, and preserves manual-review orders and reserved inventory. Production defaults remain unchanged; no automatic refunds were introduced.
 * **Batch D complete (P5.10/P5.11/P5.12):** Flyway V1–V5 and repeatable migrations are exercised against real MySQL 8.4 from empty, V1, and V2 schemas, including historical-record preservation, checksum validation, repeatability, V3/V4/V5 compatibility, constraints, indexes, and current-entity compatibility. JaCoCo 0.8.14 collects combined unit/integration coverage in the single Maven test execution and publishes HTML/XML reports locally and through CI without thresholds or exclusions. Focused common-contract tests cover rate-limit configuration, request paths, RFC 7807 safety, JWT boundaries, and idempotency validation. Final verification passed 111 tests with architecture and Flyway checks plus the Batch D Docker build.
 * All responses follow RFC 7807 `ProblemDetail` on errors.
+
+## 5. Permanent Git and CI workflow rules
+
+### Commit management
+
+After successful verification, automatically create reasonable, atomic commits for completed work. Every commit must follow Conventional Commits with a mandatory lowercase scope:
+
+`<type>(<scope>): <description>`
+
+Use concise, lowercase, imperative descriptions within 72 characters where practical. Use structured commit bodies for complex changes, explaining what changed, why it changed, and how it was verified. Never commit unrelated changes, credentials, or generated artifacts.
+
+Preferred scopes include `auth`, `customer`, `catalog`, `cart`, `order`, `checkout`, `payment`, `razorpay`, `inventory`, `redis`, `scheduler`, `webhook`, `security`, `flyway`, `coverage`, `docker`, `maven`, `github-actions`, `config`, and `repo`.
+
+Examples:
+
+* `test(flyway): verify schema upgrade compatibility`
+* `build(coverage): integrate jacoco reporting`
+* `fix(payment): preserve reconciliation state`
+* `ci(github-actions): resolve java 25 compatibility`
+* `docs(testing): document coverage baseline`
+
+### Push policy
+
+The user initiates all Git pushes manually. Do not push automatically. After completing a batch, report commit IDs, verification results, and the number of commits ahead of `origin/main`, then stop and wait for the user to push.
+
+### GitHub Actions monitoring
+
+After the user pushes, use GitHub CLI to identify and monitor the workflow associated with the pushed commit SHA. Do not assume the newest run is the correct one. Use commands such as:
+
+```bash
+gh run list --branch main --limit 5
+gh run watch <run-id> --exit-status
+gh run view <run-id>
+gh run view <run-id> --log-failed
+gh run download <run-id>
+```
+
+### CI failure recovery
+
+If remote CI fails, retrieve failure logs with GitHub CLI, identify the root cause, inspect the relevant source and configuration, and fix only confirmed defects with minimal changes. Run targeted tests and full verification, create properly scoped Conventional Commits, report the fix, and wait for the user to push again. Never blindly rerun failed workflows or suppress failing tests.
+
+### Safety constraints
+
+Request network permission when sandbox restrictions prevent GitHub CLI access. Never expose credentials or authentication tokens. Never force-push or rewrite history without explicit approval. Never modify persistent Docker volumes. Never proceed to the next batch until the current batch passes remote CI.
