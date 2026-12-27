@@ -235,8 +235,11 @@ class Run:
     def verify(self, report):
         wait_for("event drain", lambda: self.sql(
             "SELECT COUNT(*) FROM event_publication WHERE completion_date IS NULL") == "0", 60)
+        events_per_payment = 2 if self.mode == "concurrent" else 1
         results = self.sql((ROOT / "scripts/purchase-checks.sql").read_text()
-                           .replace("@initial", str(self.args.stock)))
+                           .replace("@initial", str(self.args.stock))
+                           .replace("@products", str(self.args.products))
+                           .replace("@events_per_payment", str(events_per_payment)))
         counts = {k: int(v) for k, v in (line.split("\t") for line in results.splitlines())}
         calls = self.execute("driver", "curl", "-fsS", "-H", "Content-Type: application/json",
                              "-d", '{"method":"POST","urlPath":"/v1/orders"}',
@@ -251,7 +254,8 @@ class Run:
         if self.mode != "restart":
             print(f"paid/s={paid/report['seconds']:.3f} ratio={paid/max(1,logical):.4f}", flush=True)
         require(not any(v for k, v in counts.items() if k.startswith("bad_")), "SQL invariant failed")
-        require(counts["events"] == paid * (2 if self.mode == "concurrent" else 1), "event cardinality")
+        require(counts["sessions"] == counts["buyers"] == count("login_ok"), "session isolation")
+        require(counts["events"] == paid * events_per_payment, "event cardinality")
         require(counts["guards"] == counts["publications"] == paid, "publication or consumption count")
         require(counts["cancelled"] == int(self.mode == "reject"), "cancellation count")
         require(counts["pending"] == counts["reconcile"] == int(self.mode == "timeout"), "reservation count")
