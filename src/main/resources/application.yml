@@ -126,6 +126,8 @@ app:
     trusted-origins: ${AUTH_TRUSTED_ORIGINS:}
   email:
     provider: ${EMAIL_PROVIDER:logging}
+    smtp-auth: ${EMAIL_SMTP_AUTH:false}
+    starttls: ${EMAIL_STARTTLS:false}
     host: ${EMAIL_HOST:localhost}
     port: ${EMAIL_PORT:1025}
     username: ${EMAIL_USERNAME:}

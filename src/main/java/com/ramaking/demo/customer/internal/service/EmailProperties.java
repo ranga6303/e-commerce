@@ -5,6 +5,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "app.email")
 public class EmailProperties {
     private String provider = "logging";
+    private boolean smtpAuth;
+    private boolean starttls;
     private String host = "localhost";
     private int port = 1025;
     private String username = "";
@@ -17,6 +19,10 @@ public class EmailProperties {
     private String encryptionKey;
 
     public String getProvider() { return provider; }
+    public boolean isSmtpAuth() { return smtpAuth; }
+    public void setSmtpAuth(boolean smtpAuth) { this.smtpAuth = smtpAuth; }
+    public boolean isStarttls() { return starttls; }
+    public void setStarttls(boolean starttls) { this.starttls = starttls; }
     public void setProvider(String value) { provider = value; }
     public String getHost() { return host; }
     public void setHost(String value) { host = value; }

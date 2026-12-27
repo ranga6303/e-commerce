@@ -5,7 +5,7 @@ services:
       dockerfile: deploy/docker/Dockerfile
     container_name: ecommerce-app
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       SPRING_PROFILES_ACTIVE: prod
       MYSQL_HOST: mysql
@@ -20,9 +20,18 @@ services:
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET}
       JWT_SECRET: ${JWT_SECRET}
       EMAIL_ENCRYPTION_KEY: ${EMAIL_ENCRYPTION_KEY:?EMAIL_ENCRYPTION_KEY must be set}
-      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-smtp}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-logging}
       EMAIL_HOST: ${EMAIL_HOST:-mailpit}
       EMAIL_PORT: ${EMAIL_PORT:-1025}
+      EMAIL_USERNAME: ${EMAIL_USERNAME:-}
+      EMAIL_PASSWORD: ${EMAIL_PASSWORD:-}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-no-reply@localhost.test}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Minimal E-Commerce}
+      EMAIL_SMTP_AUTH: ${EMAIL_SMTP_AUTH:-false}
+      EMAIL_STARTTLS: ${EMAIL_STARTTLS:-false}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:8080}
+      EMAIL_VERIFICATION_PATH: ${EMAIL_VERIFICATION_PATH:-/verify-email}
+      EMAIL_PASSWORD_RESET_PATH: ${EMAIL_PASSWORD_RESET_PATH:-/reset-password}
       ACTUATOR_TOKEN: ${ACTUATOR_TOKEN:?ACTUATOR_TOKEN must be set}
       OPERATOR_TOKEN: ${OPERATOR_TOKEN:?OPERATOR_TOKEN must be set}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
