@@ -6,15 +6,18 @@ import com.ramaking.demo.TestDatabaseCleaner;
 import com.ramaking.demo.TestcontainersConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 
@@ -30,13 +33,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 @SpringBootTest(properties = "app.email.provider=smtp")
 @ActiveProfiles("test")
-@Import(TestcontainersConfig.class)
 class MailpitEmailOutboxIT {
 
+    // Other cached test contexts can claim shared outbox rows with the logging provider.
+    private static final MySQLContainer<?> MAIL_DB = new MySQLContainer<>("mysql:8.4");
     private static final GenericContainer<?> MAILPIT = new GenericContainer<>(
             DockerImageName.parse("axllent/mailpit:v1.21.8"))
             .withExposedPorts(1025, 8025)
@@ -49,22 +52,22 @@ class MailpitEmailOutboxIT {
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> {
-            TestcontainersConfig.MYSQL.start();
-            return TestcontainersConfig.MYSQL.getJdbcUrl();
-        });
-        registry.add("spring.datasource.username", () -> TestcontainersConfig.MYSQL.getUsername());
-        registry.add("spring.datasource.password", () -> TestcontainersConfig.MYSQL.getPassword());
+        registry.add("spring.datasource.url", MAIL_DB::getJdbcUrl);
+        registry.add("spring.datasource.username", MAIL_DB::getUsername);
+        registry.add("spring.datasource.password", MAIL_DB::getPassword);
+        registry.add("spring.flyway.user", MAIL_DB::getUsername);
+        registry.add("spring.flyway.password", MAIL_DB::getPassword);
         registry.add("spring.data.redis.host", () -> {
             TestcontainersConfig.REDIS.start();
             return TestcontainersConfig.REDIS.getHost();
         });
         registry.add("spring.data.redis.port", () -> TestcontainersConfig.REDIS.getFirstMappedPort());
-        registry.add("spring.mail.host", () -> MAILPIT.getHost());
-        registry.add("spring.mail.port", () -> MAILPIT.getMappedPort(1025));
+        registry.add("app.email.host", MAILPIT::getHost);
+        registry.add("app.email.port", () -> MAILPIT.getMappedPort(1025));
     }
 
     static {
+        MAIL_DB.start();
         MAILPIT.start();
     }
 
@@ -92,12 +95,22 @@ class MailpitEmailOutboxIT {
     }
 
     @Test
-    void smtpFailureLeavesDurableRetryAndRecoversAfterMailpitRecovery() throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void smtpFailureLeavesDurableRetryAndRecoversAfterMailpitRecovery(CapturedOutput output) throws Exception {
+        var settings = mailSender.getJavaMailProperties();
+        assertThat(settings.getProperty("mail.smtp.auth")).isEqualTo("false");
+        assertThat(settings.getProperty("mail.smtp.starttls.required")).isEqualTo("false");
         outbox.enqueue("retry@example.test", "Retry", "http://test/reset?token=retry", "retry:key");
         int availablePort = mailSender.getPort();
         mailSender.setPort(1);
         try {
             outbox.deliverOne();
+            assertThat(jdbc.queryForObject("SELECT last_error FROM email_outbox", String.class))
+                    .isEqualTo("CONNECTION_FAILURE");
+            assertThat(output.getAll().contains("CONNECTION_FAILURE")).isTrue();
+            assertThat(output.getAll().contains("nextRetry")).isTrue();
+            assertThat(output.getAll().contains("retry@example.test") || output.getAll().contains("token=retry")
+                    || output.getAll().contains("Connection refused")).isFalse();
             assertThat(jdbc.queryForObject("SELECT sent_at FROM email_outbox WHERE recipient = ?", Object.class,
                     "retry@example.test")).isNull();
             assertThat(jdbc.queryForObject("SELECT attempts FROM email_outbox WHERE recipient = ?", Integer.class,
@@ -110,6 +123,10 @@ class MailpitEmailOutboxIT {
         assertThat(jdbc.queryForObject("SELECT sent_at FROM email_outbox WHERE recipient = ?", Object.class,
                 "retry@example.test")).isNotNull();
         assertThat(messages().toString()).contains("retry@example.test");
+        assertThat(output.getAll().contains("SMTP submission accepted")).isTrue();
+        assertThat(output.getAll().contains("\"recovered\":true")).isTrue();
+        assertThat(jdbc.queryForObject("SELECT attempts FROM email_outbox WHERE last_error IS NULL", Integer.class))
+                .isEqualTo(2);
     }
 
     @Test

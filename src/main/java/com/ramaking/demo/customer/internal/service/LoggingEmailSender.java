@@ -12,6 +12,6 @@ public class LoggingEmailSender implements EmailSender {
 
     @Override
     public void send(String recipient, String subject, String body) {
-        log.info("Email queued for delivery recipient={} subject={}", recipient, subject);
+        log.info("Logging provider selected, no SMTP submission");
     }
 }
