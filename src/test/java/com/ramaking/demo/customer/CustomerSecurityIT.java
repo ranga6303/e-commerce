@@ -351,7 +351,7 @@ class CustomerSecurityIT {
     }
 
     private String bearer(Customer customer) {
-        return "Bearer " + jwtTokenProvider.generateToken(customer.getId());
+        return com.ramaking.demo.TestSessions.bearer(jdbcTemplate, jwtTokenProvider, customer.getId());
     }
 
     private byte[] jwtSecret() {

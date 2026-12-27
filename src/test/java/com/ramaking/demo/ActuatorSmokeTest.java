@@ -10,7 +10,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import com.ramaking.demo.common.security.JwtTokenProvider;
 import java.util.UUID;
 
@@ -61,9 +62,13 @@ class ActuatorSmokeTest {
     }
 
     @Test
-    void customerJwtCannotAccessOperationalMetrics() throws Exception {
+    @Transactional
+    void customerJwtCannotAccessOperationalMetrics(@Autowired JdbcTemplate jdbc) throws Exception {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO customers (id,name,email,password_hash,email_verified) "
+                + "VALUES (UUID_TO_BIN(?),'Test',?,'unused',TRUE)", id.toString(), id + "@example.test");
         mockMvc.perform(get("/actuator/prometheus")
-                        .header("Authorization", "Bearer " + jwtTokenProvider.generateToken(UUID.randomUUID())))
+                        .header("Authorization", TestSessions.bearer(jdbc, jwtTokenProvider, id)))
                 .andExpect(status().isForbidden());
     }
 

@@ -80,7 +80,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             Claims claims = jwtTokenProvider.parseClaims(token);
             String sessionId = claims.get("sid", String.class);
-            if (sessionId != null && revocationStore != null && revocationStore.isSessionRevoked(sessionId)) {
+            if (sessionId == null || sessionId.isBlank()) {
+                throw new IllegalArgumentException("Missing session identifier");
+            }
+            UUID.fromString(sessionId);
+            if (revocationStore != null && revocationStore.isSessionRevoked(sessionId)) {
                 problemDetailWriter.write(response, ProblemDetailFactory.unauthorized(request, "Invalid or expired JWT"));
                 return;
             }

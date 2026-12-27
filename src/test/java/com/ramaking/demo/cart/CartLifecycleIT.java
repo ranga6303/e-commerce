@@ -170,7 +170,7 @@ class CartLifecycleIT {
     }
 
     private String bearer(Customer value) {
-        return "Bearer " + jwtTokenProvider.generateToken(value.getId());
+        return com.ramaking.demo.TestSessions.bearer(jdbcTemplate, jwtTokenProvider, value.getId());
     }
 
     private String item(Product value, int quantity) {

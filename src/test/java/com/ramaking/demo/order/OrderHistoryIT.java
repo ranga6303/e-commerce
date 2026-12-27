@@ -164,6 +164,6 @@ class OrderHistoryIT {
     }
 
     private String bearer(Customer owner) {
-        return "Bearer " + jwtTokenProvider.generateToken(owner.getId());
+        return com.ramaking.demo.TestSessions.bearer(jdbcTemplate, jwtTokenProvider, owner.getId());
     }
 }
