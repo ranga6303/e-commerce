@@ -90,7 +90,11 @@ Optional k6 workloads and a disposable MySQL/Redis/WireMock environment are in [
 
 The Batch G production-readiness assessment is documented in [`docs/07-production-readiness.md`](docs/07-production-readiness.md). Only `/actuator/health` is public; metrics require the deployment-only `ACTUATOR_TOKEN` via `Authorization: Bearer` or `X-Operational-Token`, never an ordinary customer JWT. Compose Prometheus reads the token from the runtime-only file configured by `ACTUATOR_TOKEN_FILE`; create that file during deployment and never commit it. The internal reconciliation endpoint separately requires `OPERATOR_TOKEN` and an audited deployment identity boundary.
 
-Customer authentication uses `/api/v1/auth/register`, `/login`, `/verify-email`, `/verification/resend`, `/refresh`, `/logout`, `/logout-all`, `/forgot-password`, and `/reset-password`. Registration and password recovery return generic responses and require email-provider delivery; verification and reset tokens are single-use, expiring, and stored as hashes. Access tokens last 15 minutes by default. Refresh tokens are rotated and delivered in Secure, HttpOnly, SameSite cookies; local test profiles disable the Secure flag for MockMvc. Existing customer rows are unverified by V9 and must be verified through an approved operational process rather than silently migrated.
+Customer authentication uses `/api/v1/auth/register`, `/login`, `/verify-email`, `/verification/resend`, `/refresh`, `/logout`, `/logout-all`, `/forgot-password`, and `/reset-password`. Registration and password recovery return generic responses and require email-provider delivery; duplicate registration responses do not disclose whether an email exists. Verification and reset tokens are single-use, expiring, and stored as hashes. Access tokens last 15 minutes by default. Refresh tokens are rotated and delivered in Secure, HttpOnly, SameSite cookies; local test profiles disable the Secure flag for MockMvc. Existing customer rows are unverified by V9 and must be verified through an approved operational process rather than silently migrated.
+
+Authentication review controls: refresh rotation serializes on the refresh-session row. Exactly one legitimate simultaneous use succeeds; a second use of the consumed token is treated as replay and revokes the session family. Revoked access sessions are checked against durable MySQL state when Redis is unavailable or has lost its keys, so a Redis restart cannot restore access. Cookie-backed refresh/logout requests with an `Origin` header must match `app.authentication.trusted-origins`; requests without an Origin remain compatible with non-browser clients. Password write inputs are limited to 72 UTF-8 bytes, matching BCrypt's effective limit.
+
+Email payloads use AES-GCM with a dedicated `EMAIL_ENCRYPTION_KEY`, never `JWT_SECRET`. Delivery uses row locking (`SKIP LOCKED`) for multi-instance workers, exponential backoff, and eight attempts; `message_key` is carried to the provider as an idempotency hint. Configure `EMAIL_PROVIDER=smtp` with the optional `mailpit` Compose profile for disposable local delivery (`docker compose --profile mailpit up`). Provider-side idempotency remains required to eliminate duplicates after an ambiguous provider timeout.
 
 Expected HTTP 429 responses and documented business rejections are separated from unexpected failures using the k6 `unexpected_status` metric. After checkout workloads, inspect disposable MySQL for negative stock, duplicate idempotency keys, and order/payment inconsistencies. Raw k6 summaries stay outside Git.
 
@@ -102,7 +106,7 @@ Recommended GitHub branch protection for `main`: require pull requests, require 
 
 | Method | Endpoint | Auth | Purpose |
 |---|---|---|---|
-| POST | `/api/v1/auth/register` | Public | Register and receive JWT |
+| POST | `/api/v1/auth/register` | Public | Register and receive a verification-required response |
 | POST | `/api/v1/auth/login` | Public | Authenticate and receive JWT |
 | GET | `/api/v1/products?cursor=&limit=` | Public | Active products with cursor pagination |
 | GET | `/api/v1/products/{id}` | Public | Active product details |

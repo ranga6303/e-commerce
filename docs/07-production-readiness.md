@@ -163,9 +163,24 @@ behavior when the revocation store is unavailable.
 
 Verification and reset messages are written transactionally to the email
 outbox and delivered through the provider-independent `EmailSender` adapter.
-The current local adapter logs only recipient/subject metadata and does not send
-real mail. Outbox payloads are encrypted with the application key before being
-stored. Production must replace the adapter with an approved provider or
-Mailpit-like isolated service, configure `PUBLIC_APP_URL` and sender settings,
-and protect the outbox. Historical customer rows remain unverified until an
-approved evidence-based migration process is defined.
+The local adapter logs only recipient/subject metadata; the optional SMTP
+adapter supports a disposable Mailpit profile. Outbox payloads use AES-GCM with
+the separate `EMAIL_ENCRYPTION_KEY`, are selected with `FOR UPDATE SKIP LOCKED`,
+and retry with bounded exponential backoff. A provider `message_key` is passed
+as an idempotency hint; an ambiguous provider timeout is still at-least-once
+unless the provider honors that key. Production must configure `PUBLIC_APP_URL`,
+sender settings, and key rotation/retention procedures. Historical customer
+rows remain unverified until an approved evidence-based migration process is
+defined.
+
+### Batch G.3 authentication review follow-up
+
+The focused review fixed durable revocation fallback, refresh-rotation access
+revocation, BCrypt byte-boundary validation, trusted-origin checks, dedicated
+email encryption, and concurrent outbox claiming. The legitimate concurrency
+policy is one successful refresh per token; token reuse is malicious/replay
+behavior and revokes the session family. Full Mailpit, provider-failure,
+multi-instance, and Redis restart execution require Docker and remain explicit
+verification tasks when that disposable infrastructure is available. The
+existing V8-to-V9 migration remains additive and does not verify historical
+customers.

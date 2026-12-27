@@ -18,7 +18,7 @@ All Java API contracts are under the root package `com.ramaking.demo` (for examp
     * `record OrderPaidEvent(UUID orderId, UUID customerId, long totalInPaise, Instant occurredAt)`
 
 ## 2. REST Endpoints (`/api/v1`)
-* `POST /api/v1/auth/register` -> `201 Created` `{ "token": "...", "customerId": "..." }`
+* `POST /api/v1/auth/register` -> `201 Created` `{ "token": null, "customerId": "...", "verificationRequired": true }`; an existing or concurrently duplicated email receives the same status and generic shape with a null `customerId`
 * `POST /api/v1/auth/login` -> `200 OK` `{ "token": "...", "customerId": "..." }`
 * `GET /api/v1/products?cursor={base64}&limit=20` -> `200 OK` `CursorPage<ProductResponse>`
 * `GET /api/v1/products/{id}` -> `200 OK` `ProductResponse`
@@ -41,3 +41,5 @@ All Java API contracts are under the root package `com.ramaking.demo` (for examp
 * `502 Bad Gateway` — Razorpay upstream order creation failure (triggers stock release)
 
 Rate-limit identity is the client IP for public product catalog requests and the authenticated principal name for checkout requests. Buckets are stored in Redis and use the configured refill period; Redis is required at application startup. Scheduled cleanup and reconciliation use the production intervals configured by `app.scheduling.*`; the test-only scheduler integration context overrides those intervals and shuts down its scheduler tasks after verification.
+
+Refresh rotation is row-serialized. One simultaneous request using a valid refresh token succeeds; a second request using that already-consumed token is replay detection and revokes the customer's active session family. Access-token revocation is durable in `auth_sessions`; Redis is a fast distributed cache, not the authority, so Redis loss fails closed through the MySQL marker. Cookie-backed state-changing requests validate `Origin` against `app.authentication.trusted-origins` when the header is present.
