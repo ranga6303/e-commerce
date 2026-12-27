@@ -30,9 +30,11 @@ public class EmailOutboxService {
     @Scheduled(fixedDelayString = "${app.email.delivery-interval:5s}")
     @Transactional
     public void deliverOne() {
+        // Scan in pending-index order so LIMIT stops locking after the first eligible row.
         var rows = jdbc.query("SELECT id, recipient, subject, body, message_key FROM email_outbox "
+                        + "FORCE INDEX (idx_email_outbox_pending) "
                         + "WHERE sent_at IS NULL AND available_at <= NOW(6) AND attempts < 8 "
-                        + "ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED",
+                        + "ORDER BY available_at LIMIT 1 FOR UPDATE SKIP LOCKED",
                 (rs, row) -> new EmailRow(rs.getBytes("id"), rs.getString("recipient"),
                         rs.getString("subject"), rs.getString("body"), rs.getString("message_key")));
         if (rows.isEmpty()) return;
