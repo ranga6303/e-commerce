@@ -36,6 +36,8 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:500ms}
+      timeout: ${REDIS_COMMAND_TIMEOUT:500ms}
 
   modulith:
     republish-outstanding-events-on-restart: true
@@ -92,6 +94,10 @@ app:
     checkout-requests-per-minute: ${RATE_LIMIT_CHECKOUT_REQUESTS_PER_MINUTE:5}
     auth-requests-per-minute: ${RATE_LIMIT_AUTH_REQUESTS_PER_MINUTE:20}
     refill-period: ${RATE_LIMIT_REFILL_PERIOD:1m}
+    connection-timeout: ${RATE_LIMIT_CONNECTION_TIMEOUT:500ms}
+    command-timeout: ${RATE_LIMIT_COMMAND_TIMEOUT:500ms}
+    execution-deadline: ${RATE_LIMIT_EXECUTION_DEADLINE:1s}
+    circuit-open-duration: ${RATE_LIMIT_CIRCUIT_OPEN_DURATION:10s}
   razorpay:
     key-id: ${RAZORPAY_KEY_ID}
     key-secret: ${RAZORPAY_KEY_SECRET}

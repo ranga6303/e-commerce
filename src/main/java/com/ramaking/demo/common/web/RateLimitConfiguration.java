@@ -27,11 +27,13 @@ import java.util.concurrent.TimeUnit;
 @EnableConfigurationProperties(RateLimitProperties.class)
 public class RateLimitConfiguration {
 
-    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
-    private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(3);
+    RedisClient rateLimitRedisClient(RedisProperties redisProperties) {
+        return rateLimitRedisClient(redisProperties,
+                new RateLimitProperties(100, 5, 20, Duration.ofMinutes(1)));
+    }
 
     @Bean(destroyMethod = "shutdown")
-    RedisClient rateLimitRedisClient(RedisProperties redisProperties) {
+    RedisClient rateLimitRedisClient(RedisProperties redisProperties, RateLimitProperties rateLimitProperties) {
         String host = "localhost".equalsIgnoreCase(redisProperties.getHost())
                 ? "127.0.0.1"
                 : redisProperties.getHost();
@@ -50,11 +52,11 @@ public class RateLimitConfiguration {
         RedisClient client = RedisClient.create(uriBuilder.build());
         client.setOptions(ClientOptions.builder()
                 .socketOptions(SocketOptions.builder()
-                        .connectTimeout(CONNECT_TIMEOUT)
+                        .connectTimeout(rateLimitProperties.connectionTimeout())
                         .build())
                 .timeoutOptions(TimeoutOptions.builder()
                         .timeoutCommands()
-                        .fixedTimeout(COMMAND_TIMEOUT)
+                        .fixedTimeout(rateLimitProperties.commandTimeout())
                         .build())
                 .disconnectedBehavior(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS)
                 .protocolVersion(ProtocolVersion.RESP2)
@@ -105,9 +107,11 @@ public class RateLimitConfiguration {
     @Bean
     @Lazy
     RateLimitFilter rateLimitFilter(ProxyManager<byte[]> rateLimitProxyManager,
+                                    StatefulRedisConnection<byte[], byte[]> rateLimitRedisConnection,
                                     RateLimitProperties rateLimitProperties,
                                     com.ramaking.demo.common.exception.ProblemDetailWriter problemDetailWriter) {
-        return new RateLimitFilter(rateLimitProxyManager, rateLimitProperties, problemDetailWriter);
+        return new RateLimitFilter(rateLimitProxyManager, rateLimitProperties, problemDetailWriter,
+                rateLimitRedisConnection.sync()::ping);
     }
 
     static BucketConfiguration tokensPerMinute(int capacity, Duration refillPeriod) {
