@@ -1,4 +1,8 @@
 spring:
+  config:
+    activate:
+      on-profile: "local & !prod"
+    import: optional:file:.env[.properties]
   datasource:
     url: jdbc:mysql://127.0.0.1:3306/${MYSQL_DATABASE:ecommerce}?useSSL=false&allowPublicKeyRetrieval=true&useAffectedRows=true
     username: ${MYSQL_USER:user}
