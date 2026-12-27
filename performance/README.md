@@ -1,5 +1,7 @@
 # Performance testing
 
+Use the [F.2 automated payment harness](purchases.md) for verified-customer checkout, signed capture, cart consumption, contention, and fault recovery. It starts its own isolated stack. The older Compose and k6 workloads below predate mandatory email verification and their request rates do not measure paid purchases.
+
 This directory contains optional local k6 workloads. They are not part of the Maven or GitHub Actions verification path.
 
 ## Safety and environment

@@ -59,6 +59,10 @@ Before finishing any task, ensure:
 * **G.3.2 local acceptance:** 148 tests passed with zero failures, errors or skips, including architecture and Flyway V1–V10. JaCoCo line/branch coverage was 88.42%/65.29% overall and 90.26%/72.03% for authentication. Disposable Mailpit recovery, Redis restart and all 12 two-JVM scenarios passed, including interrupted outbox recovery. These results supersede the earlier pending checks. V10 requires coordinated cutover. Preserve strict refresh-family replay revocation, MySQL authority and the endpoint outage policy in `docs/06-resilience-and-recovery.md`. See `docs/07-production-readiness.md` for release limitations.
 * All responses follow RFC 7807 `ProblemDetail` on errors.
 
+### Isolated payment workloads
+
+Use `python3 performance/scripts/purchases.py smoke --limits production` after Maven verification. See `performance/purchases.md` for escalation and fault commands. Keep the driver, packaged JAR, MySQL, Redis and WireMock inside the run's private network. Never substitute an existing database, gateway or .env. Count purchases using committed PAID orders with matching captures, webhook registrations, inventory and completed cart consumption. Stop escalating when host or pool saturation distorts results.
+
 ## 5. Permanent Git and CI workflow rules
 
 ### Commit management
