@@ -6,6 +6,27 @@ Run on 2026-12-27 using the [scenario commands and parameters](../purchases.md).
 
 `./mvnw -B -ntp verify` completed in 4 min with 151 tests and zero failures, errors or skips. Architecture and Flyway passed. Every packaged run checked MySQL for successful V1–V10 installation. StaleOrderCleanupIT, PaymentWebhookIT and PaymentCleanupConcurrencyIT cover expired cancellation, late capture into CAPTURED_REQUIRES_RECONCILIATION and capture versus cleanup under the real locks. CheckoutIT covers mismatched currency during reconciliation. These are integration tests, separate from the packaged workloads. The HTTP mismatch probe used amount. No claim is made about rejecting a currency-only webhook mismatch.
 
+## Closure reconciliation
+
+**Accepted for the executed workloads only.** The 16-VU burst and 75-second paced soak are limited checks. The 500-VU spike, 60–120 minute soak and 10,000-attempt stress target remain unverified.
+
+| Disjoint set of runs | Paid orders |
+|---|---:|
+| Original summary including smoke, both baselines, stress, spike, inventory, idempotency, duplicate, concurrent, storm, mixed and soak | 3,730 |
+| Production quota probe, 20 admitted and 10 throttled | 20 |
+| Delayed, invalid signature followed by valid capture, amount mismatch followed by valid capture | 4 + 4 + 4 |
+| Redis, MySQL and incomplete-publication restart recovery | 1 + 1 + 1 |
+| Confirmed rejection and ambiguous timeout | 0 |
+| **Total across 21 completed runs** | **3,765** |
+
+The production-limit smoke run is already in the first subtotal. The baseline repeat was a separate execution. There were 3,775 event registrations because the concurrent run registered two different IDs per payment for ten purchases. Neither retries nor extra events count as additional purchases. The total counts paid rows across isolated databases and cannot establish globally distinct buyers or IDs across runs.
+
+**Timing clarification.** Login and BCrypt verification were inside k6 elapsed time. Infrastructure setup, fixture preparation, generation of the shared per-run BCrypt hash and pre-load outage probes were outside it. Login throughput and checkout throughput use the same elapsed interval. These results do not establish a checkout-only rate or JWT refresh capacity. The restart row's time covers only the client phase.
+
+**Audit scope.** The original queries checked net stock by fixture title, aggregate publication and event counts, payment linkage and cart guards. They could miss absent fixture or cart rows and a redistribution of publications or event IDs across orders. The closure checks additionally enumerate products by ID, verify session counts and per-payment events, associate completed publications with orders and require the expected cart snapshots. Two fresh concurrent-event purchases and one rejected checkout passed these checks. Read-only negative controls detected an incorrect stock balance, missing cart, missing publication and incorrect second event ID. These probes are outside the historical total. The original databases were disposable, so the new checks cannot be applied retroactively. The paid-row measurements remain unchanged.
+
+A separate production-limit probe sent two identical webhook deliveries for one purchase. It produced one registration, one completed publication and one cart guard. Like the other closure probes, it is excluded from the original total.
+
 ## Measured purchases
 
 Smoke used 10 buyers and 2 VUs. Quota used 30 and 4. Both used production limits and all other rows used capacity limits. Baseline and its repeat used 1,000 and 8, stress 1,500 and 12, spike 16 and 16, soak 75 seconds with two paced VUs. Remaining commands used defaults. Each row started from a fresh app. Expected faults here count the deliberately induced checkout and webhook errors within k6. The Redis and MySQL probes run before k6. All listed successful runs recorded zero unexpected errors.
