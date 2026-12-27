@@ -2,7 +2,7 @@
   "request": { "method": "POST", "urlPath": "/v1/orders" },
   "response": {
     "status": 200,
-    "body": "{\"id\":\"perf_{{jsonPath request.body '$.receipt'}}\"}",
+    "body": "{\"entity\":\"order\",\"id\":\"order_{{jsonPath request.body '$.receipt'}}\",\"receipt\":\"{{jsonPath request.body '$.receipt'}}\",\"amount\":{{jsonPath request.body '$.amount'}},\"currency\":\"{{jsonPath request.body '$.currency'}}\",\"status\":\"created\"}",
     "headers": { "Content-Type": "application/json" }
   }
 }
