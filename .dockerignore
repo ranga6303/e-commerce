@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+**/.actuator-token
 .git
 .gitignore
 target
