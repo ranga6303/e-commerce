@@ -1,6 +1,7 @@
 package com.ramaking.demo.customer.internal.service;
 
 import com.ramaking.demo.common.exception.UnauthorizedException;
+import com.ramaking.demo.common.exception.BadRequestException;
 import com.ramaking.demo.customer.internal.entity.Customer;
 import com.ramaking.demo.customer.internal.repository.CustomerRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -75,6 +76,7 @@ public class AuthLifecycleService {
 
     @Transactional
     public void reset(String rawToken, String password) {
+        CustomerAuthService.validatePasswordForWrite(password);
         var rows = jdbc.query("SELECT BIN_TO_UUID(customer_id), expires_at, consumed_at FROM password_reset_tokens "
                         + "WHERE token_hash = ? FOR UPDATE",
                 (rs, row) -> new Token(UUID.fromString(rs.getString(1)), rs.getTimestamp(2).toInstant(),

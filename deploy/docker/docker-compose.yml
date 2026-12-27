@@ -19,6 +19,10 @@ services:
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET}
       JWT_SECRET: ${JWT_SECRET}
+      EMAIL_ENCRYPTION_KEY: ${EMAIL_ENCRYPTION_KEY:?EMAIL_ENCRYPTION_KEY must be set}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-smtp}
+      EMAIL_HOST: ${EMAIL_HOST:-mailpit}
+      EMAIL_PORT: ${EMAIL_PORT:-1025}
       ACTUATOR_TOKEN: ${ACTUATOR_TOKEN:?ACTUATOR_TOKEN must be set}
       OPERATOR_TOKEN: ${OPERATOR_TOKEN:?OPERATOR_TOKEN must be set}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
@@ -55,6 +59,13 @@ services:
       - "${REDIS_HOST_PORT:-6379}:6379"
     volumes:
       - redis_existing_data:/data
+
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    profiles: ["mailpit"]
+    ports:
+      - "8025:8025"
+      - "1025:1025"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s

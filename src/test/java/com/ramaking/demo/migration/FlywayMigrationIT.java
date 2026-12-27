@@ -126,6 +126,25 @@ class FlywayMigrationIT {
     }
 
     @Test
+    void upgradesV8ToV9PreservingCustomersAndFinancialHistoryWithoutVerifyingLegacyAccounts() throws SQLException {
+        migrateTo(MigrationVersion.fromVersion("8"));
+        insertHistoricalRecords();
+
+        migrateToLatest();
+
+        assertThat(value("SELECT BIN_TO_UUID(id) FROM customers WHERE email = 'historical@example.test'"))
+                .isEqualTo("018e1a1a-1a1a-7001-8001-000000000011");
+        assertThat(value("SELECT password_hash FROM customers WHERE email = 'historical@example.test'"))
+                .isEqualTo("hash");
+        assertThat(value("SELECT email_verified FROM customers WHERE email = 'historical@example.test'"))
+                .isEqualTo(false);
+        assertThat(countWhere("orders", "id = UUID_TO_BIN('018e1a1a-1a1a-7001-8001-000000000010')"))
+                .isEqualTo(1);
+        assertThat(countWhere("payments", "razorpay_event_id = 'historical-event'"))
+                .isEqualTo(1);
+    }
+
+    @Test
     void repeatedMigrationExecutionIsValidatedAndDoesNotDuplicateRepeatableSeedData() {
         Flyway flyway = migrateToLatest();
         long historyBefore = count("flyway_schema_history");

@@ -1,6 +1,7 @@
 package com.ramaking.demo.customer.internal.service;
 
 import com.ramaking.demo.common.exception.ConflictException;
+import com.ramaking.demo.common.exception.BadRequestException;
 import com.ramaking.demo.common.exception.UnauthorizedException;
 import com.ramaking.demo.common.security.JwtTokenProvider;
 import com.ramaking.demo.customer.api.CustomerInfo;
@@ -57,6 +58,7 @@ public class CustomerAuthService implements CustomerLookupService {
 
     @Transactional
     public AuthResponse register(String name, String email, String password, String defaultAddress) {
+        validatePasswordForWrite(password);
         String normalizedEmail = normalizeEmail(email);
         if (customerRepository.findByEmail(normalizedEmail).isPresent()) {
             throw new ConflictException("CUSTOMER_EXISTS", "An account with that email already exists");
@@ -99,5 +101,11 @@ public class CustomerAuthService implements CustomerLookupService {
 
     private static String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    static void validatePasswordForWrite(String password) {
+        if (password == null || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new BadRequestException("INVALID_PASSWORD", "Password must be at most 72 UTF-8 bytes");
+        }
     }
 }

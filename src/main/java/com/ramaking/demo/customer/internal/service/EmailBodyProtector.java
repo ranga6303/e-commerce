@@ -1,6 +1,5 @@
 package com.ramaking.demo.customer.internal.service;
 
-import com.ramaking.demo.common.security.JwtProperties;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -12,8 +11,11 @@ public final class EmailBodyProtector {
     private final SecretKeySpec key;
     private final SecureRandom random = new SecureRandom();
 
-    public EmailBodyProtector(JwtProperties properties) {
-        byte[] secret = properties.getSecret().getBytes(StandardCharsets.UTF_8);
+    public EmailBodyProtector(String encryptionKey) {
+        if (encryptionKey == null || encryptionKey.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("app.email.encryption-key must be at least 32 bytes");
+        }
+        byte[] secret = encryptionKey.getBytes(StandardCharsets.UTF_8);
         this.key = new SecretKeySpec(java.util.Arrays.copyOf(secret, 32), "AES");
     }
 

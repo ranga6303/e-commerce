@@ -117,6 +117,7 @@ app:
     refresh-cookie-name: ${AUTH_REFRESH_COOKIE_NAME:refresh_token}
     secure-cookie: ${AUTH_SECURE_COOKIE:true}
     same-site: ${AUTH_COOKIE_SAME_SITE:Strict}
+    trusted-origins: ${AUTH_TRUSTED_ORIGINS:}
   email:
     provider: ${EMAIL_PROVIDER:logging}
     host: ${EMAIL_HOST:localhost}
@@ -128,3 +129,4 @@ app:
     public-base-url: ${PUBLIC_APP_URL:http://localhost:8080}
     verification-path: ${EMAIL_VERIFICATION_PATH:/verify-email}
     password-reset-path: ${EMAIL_PASSWORD_RESET_PATH:/reset-password}
+    encryption-key: ${EMAIL_ENCRYPTION_KEY}

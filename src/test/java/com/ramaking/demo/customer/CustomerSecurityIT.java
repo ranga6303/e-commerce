@@ -138,7 +138,7 @@ class CustomerSecurityIT {
         String link = jdbcTemplate.queryForObject(
                 "SELECT body FROM email_outbox WHERE recipient = ? ORDER BY created_at DESC LIMIT 1",
                 String.class, email);
-        String message = new EmailBodyProtector(jwtProperties).decrypt(link);
+        String message = new EmailBodyProtector("test-email-encryption-key-that-is-at-least-32-bytes-long").decrypt(link);
         String verificationToken = message.substring(message.indexOf("token=") + 6);
         mockMvc.perform(post("/api/v1/auth/verify-email").contentType(APPLICATION_JSON)
                         .content("{\"token\":\"" + verificationToken + "\"}"))

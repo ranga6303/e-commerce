@@ -35,3 +35,4 @@ app:
     secure-cookie: false
   email:
     public-base-url: http://localhost:8080
+    encryption-key: test-email-encryption-key-that-is-at-least-32-bytes-long

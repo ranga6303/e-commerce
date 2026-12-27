@@ -19,6 +19,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.security.core.Authentication;
+import com.ramaking.demo.common.exception.UnauthorizedException;
+import com.ramaking.demo.common.exception.ConflictException;
+import org.springframework.dao.DataIntegrityViolationException;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseCookie;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
@@ -42,9 +46,14 @@ public class AuthController {
 
     @PostMapping("/register")
     ResponseEntity<RegistrationResponse> register(@Valid @RequestBody RegistrationRequest request) {
-        AuthResponse result = customerAuthService.register(
-                request.name(), request.email(), request.password(), request.defaultAddress());
-        return ResponseEntity.status(HttpStatus.CREATED).body(new RegistrationResponse(result.customerId(), true));
+        try {
+            AuthResponse result = customerAuthService.register(
+                    request.name(), request.email(), request.password(), request.defaultAddress());
+            return ResponseEntity.status(HttpStatus.CREATED).body(new RegistrationResponse(result.customerId(), true));
+        } catch (ConflictException | DataIntegrityViolationException ex) {
+            // Registration must not disclose whether an email is already present.
+            return ResponseEntity.status(HttpStatus.CREATED).body(new RegistrationResponse(null, true));
+        }
     }
 
     @PostMapping("/login")
@@ -63,7 +72,8 @@ public class AuthController {
     @PostMapping("/refresh")
     AuthResponse refresh(@RequestBody(required = false) RefreshRequest request,
                          @CookieValue(name = "refresh_token", required = false) String cookie,
-                         HttpServletResponse response) {
+                         HttpServletResponse response, HttpServletRequest httpRequest) {
+        requireTrustedOriginForCookie(httpRequest, cookie);
         String raw = request != null && request.refreshToken() != null ? request.refreshToken() : cookie;
         AuthResponse result = sessions.rotate(raw);
         setRefreshCookie(response, result.refreshToken());
@@ -72,7 +82,8 @@ public class AuthController {
 
     @PostMapping("/logout")
     void logout(@CookieValue(name = "refresh_token", required = false) String cookie,
-                Authentication authentication, HttpServletResponse response) {
+                Authentication authentication, HttpServletResponse response, HttpServletRequest request) {
+        requireTrustedOriginForCookie(request, cookie);
         if (authentication != null && authentication.getPrincipal() instanceof java.util.UUID id) {
             sessions.revoke(cookie, id);
         }
@@ -102,6 +113,14 @@ public class AuthController {
         response.setHeader("Set-Cookie", ResponseCookie.from(authenticationProperties.getRefreshCookieName(), "")
                 .httpOnly(true).secure(authenticationProperties.isSecureCookie()).sameSite(authenticationProperties.getSameSite())
                 .path("/api/v1/auth").maxAge(Duration.ZERO).build().toString());
+    }
+
+    private void requireTrustedOriginForCookie(HttpServletRequest request, String cookie) {
+        String origin = request.getHeader("Origin");
+        if (cookie == null || cookie.isBlank() || origin == null || origin.isBlank()) return;
+        if (!authenticationProperties.getTrustedOrigins().contains(origin)) {
+            throw new UnauthorizedException("Untrusted request origin");
+        }
     }
 
     public record RegistrationRequest(

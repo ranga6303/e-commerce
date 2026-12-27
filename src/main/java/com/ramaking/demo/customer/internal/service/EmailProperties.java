@@ -14,6 +14,7 @@ public class EmailProperties {
     private String publicBaseUrl = "http://localhost:8080";
     private String verificationPath = "/verify-email";
     private String passwordResetPath = "/reset-password";
+    private String encryptionKey;
 
     public String getProvider() { return provider; }
     public void setProvider(String value) { provider = value; }
@@ -36,4 +37,6 @@ public class EmailProperties {
     public void setVerificationPath(String value) { verificationPath = value; }
     public String getPasswordResetPath() { return passwordResetPath; }
     public void setPasswordResetPath(String value) { passwordResetPath = value; }
+    public String getEncryptionKey() { return encryptionKey; }
+    public void setEncryptionKey(String value) { encryptionKey = value; }
 }

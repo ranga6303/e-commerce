@@ -54,6 +54,10 @@ public class AuthSessionService {
         if (session.expiresAt().isBefore(Instant.now())) throw invalid();
         jdbc.update("UPDATE auth_sessions SET revoked_at = NOW(6), last_used_at = NOW(6) WHERE id = UUID_TO_BIN(?)",
                 session.id().toString());
+        // The access token issued with this refresh session must stop working as
+        // soon as rotation consumes the refresh token. MySQL is authoritative if
+        // Redis publication is unavailable.
+        revocations.revokeSession(session.id().toString(), properties.getRefreshTokenLifetime());
         return create(session.customerId());
     }
 

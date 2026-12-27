@@ -3,6 +3,8 @@ package com.ramaking.demo.customer.internal.service;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 @ConfigurationProperties(prefix = "app.authentication")
 public class AuthenticationProperties {
@@ -12,6 +14,7 @@ public class AuthenticationProperties {
     private String refreshCookieName = "refresh_token";
     private boolean secureCookie = true;
     private String sameSite = "Strict";
+    private List<String> trustedOrigins = new ArrayList<>();
 
     public Duration getRefreshTokenLifetime() { return refreshTokenLifetime; }
     public void setRefreshTokenLifetime(Duration value) { refreshTokenLifetime = value; }
@@ -25,4 +28,6 @@ public class AuthenticationProperties {
     public void setSecureCookie(boolean value) { secureCookie = value; }
     public String getSameSite() { return sameSite; }
     public void setSameSite(String value) { sameSite = value; }
+    public List<String> getTrustedOrigins() { return trustedOrigins; }
+    public void setTrustedOrigins(List<String> value) { trustedOrigins = value == null ? new ArrayList<>() : value; }
 }
