@@ -98,7 +98,26 @@ Serialize refreshes across tabs. Reusing a consumed refresh token revokes that l
 
 G.3.2 passed 148 tests and 12 separate two-JVM scenarios locally. See [production readiness](docs/07-production-readiness.md) for coverage, shutdown and security scan evidence.
 
-Email payloads use AES-GCM with a dedicated `EMAIL_ENCRYPTION_KEY`, never `JWT_SECRET`. Delivery uses row locking (`SKIP LOCKED`) for multi-instance workers, exponential backoff, and eight attempts; `message_key` is carried to the provider as an idempotency hint. Configure `EMAIL_PROVIDER=smtp` with the optional `mailpit` Compose profile for disposable local delivery (`docker compose --profile mailpit up`). Provider-side idempotency remains required to eliminate duplicates after an ambiguous provider timeout.
+### Verification and password reset email
+
+Keep `EMAIL_ENCRYPTION_KEY` stable across rebuilds. The outbox uses this separate AES-GCM key to decrypt pending messages. The default `logging` provider completes work locally without sending mail. Do not switch to logging to troubleshoot pending SMTP messages.
+
+| Setting | Disposable Mailpit in Compose | Resend SMTP |
+|---|---|---|
+| EMAIL_PROVIDER | smtp | smtp |
+| EMAIL_HOST | mailpit | smtp.resend.com |
+| EMAIL_PORT | 1025 | 587 |
+| EMAIL_USERNAME | empty | resend |
+| EMAIL_PASSWORD | empty | Existing API key from the runtime secret store |
+| EMAIL_SMTP_AUTH | false | true |
+| EMAIL_STARTTLS | false | true |
+| EMAIL_FROM_ADDRESS | Local test address | Address on a verified sender domain |
+
+Set `EMAIL_FROM_NAME` for the sender display name. Start the optional `mailpit` Compose profile only for local capture. When running the JVM on the host, use the published Mailpit host and port. Never use real credentials in disposable tests.
+
+The local Compose API listens on loopback. Keep `PUBLIC_APP_URL=http://localhost:8080`, `EMAIL_VERIFICATION_PATH=/verify-email` and `EMAIL_PASSWORD_RESET_PATH=/reset-password` for manual API testing. These links target the device opening the email and there is no frontend route. On the same machine, submit the token privately in the JSON body of `POST /api/v1/auth/verify-email`. Avoid putting the token in logs, shell history or shared screenshots.
+
+After checking for pending work, apply changes with `docker compose --env-file .env -f deploy/docker/docker-compose.yml up -d --build --no-deps app`. See [outbox recovery](docs/06-resilience-and-recovery.md#authentication-and-email-recovery).
 
 Expected HTTP 429 responses and documented business rejections are separated from unexpected failures using the k6 `unexpected_status` metric. After checkout workloads, inspect disposable MySQL for negative stock, duplicate idempotency keys, and order/payment inconsistencies. Raw k6 summaries stay outside Git.
 

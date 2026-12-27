@@ -172,7 +172,7 @@ dependency call or in-flight deadline opens it for 10 seconds by default.
 
 Verification and reset messages are written transactionally to the email
 outbox and delivered through the provider-independent `EmailSender` adapter.
-The local adapter logs only recipient/subject metadata; the optional SMTP
+The local adapter logs a generic notice without addresses or content. The SMTP
 adapter supports a disposable Mailpit profile. Outbox payloads use AES-GCM with
 the separate `EMAIL_ENCRYPTION_KEY`, are selected with `FOR UPDATE SKIP LOCKED`,
 and retry with bounded exponential backoff. A provider `message_key` is passed

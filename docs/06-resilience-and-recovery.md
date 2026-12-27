@@ -34,6 +34,16 @@ The default connection and command timeouts are 500 ms each. The limiter waits a
 
 ## Authentication and email recovery
 
+Use the configured SMTP credentials only over required STARTTLS. The transport checks the server identity and uses 5 s connect, 10 s read and 10 s write timeouts. There is one SMTP submission per worker attempt. For failures, correlate `outboxId`, `attempt`, `failure` and `nextRetry` with the database row. A retry time uses the MySQL session clock. `exhausted` means no further automatic attempt.
+
+* `AUTHENTICATION_FAILURE`, `TLS_FAILURE` — check runtime credentials, TLS negotiation and the certificate without printing secrets.
+* `CONNECTION_FAILURE`, `TIMEOUT` — check DNS, egress and provider availability. A timeout can follow provider acceptance.
+* `SENDER_REJECTION`, `RECIPIENT_REJECTION` — check the verified domain and destination in restricted provider tooling.
+* `TEMPORARY_PROVIDER_FAILURE`, `OTHER_PROVIDER_FAILURE` — inspect provider status and submission history.
+* `PAYLOAD_DECRYPTION_FAILURE` — verify the original encryption key is available before retrying.
+
+An SMTP acceptance event with `recovered=true` follows earlier attempts. Check the committed `sent_at` and the provider's submission count separately. Acceptance does not prove inbox delivery. Do not manually update status or resend while an eligible verification message is pending.
+
 Follow the [V10 coordinated upgrade](07-production-readiness.md#v10-coordinated-authentication-deployment). Refresh replay commits family revocation even when the caller receives 401. Clients must serialize rotation and sign in again after replay.
 
 SMTP delivery uses at-least-once processing with bounded retries. If a worker dies after acceptance but before committing completion, delivery can repeat. The message key is a hint only. Check pending age, attempts and last error without printing message bodies. Restore SMTP, verify that due work completes and investigate exhausted or stranded rows before manual retries. Check token validity before resending. Expired links may still be mailed.
