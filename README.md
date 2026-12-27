@@ -1,6 +1,6 @@
 # Minimal E-Commerce Service
 
-Production-oriented Spring Modulith modular monolith for an INR-paise e-commerce flow. It uses Java 21, Spring Boot 3.4, MySQL 8.4, Redis 7.4, Flyway, JWT/BCrypt authentication, and a Razorpay sandbox adapter.
+Production-oriented Spring Modulith modular monolith for an INR-paise e-commerce flow. It uses Java 21, Spring Boot 3.5, MySQL 8.4, Redis 7.4, Flyway, JWT/BCrypt authentication, and a Razorpay sandbox adapter.
 
 ## Architecture
 
@@ -61,7 +61,7 @@ Tests use the locally cached `mysql:8.4` and `redis:7.4-alpine` images through s
 
 Flyway compatibility is exercised by `FlywayMigrationIT` against MySQL 8.4. It migrates empty, V1, and V2 schemas through V6 plus the repeatable seed migration, validates checksums, preserves representative historical records, and verifies the V3/V4/V5/V6 constraints and indexes. The applied migrations are not modified by these tests.
 
-Rate limiting uses Redis-backed Bucket4j buckets. Product requests are keyed by client IP and checkout requests by the authenticated identity; production defaults are 100 and 5 requests per one-minute refill period respectively. Redis connectivity is required at startup, so an unavailable Redis instance fails application startup rather than silently bypassing the limit. The test suite overrides only the refill period and capacities in its dedicated rate-limit context.
+Rate limiting uses Redis-backed Bucket4j buckets. Catalog and authentication requests use separate IP buckets (100 and 20 per minute by default). Checkout allows five requests per authenticated identity per minute. Redis is required at startup. See the [runtime outage policy](docs/06-resilience-and-recovery.md#infrastructure-failures) for 429 versus 503 handling.
 
 Scheduled stale-order cleanup and gateway reconciliation are disabled by the normal `test` profile to keep fixture cleanup isolated. `ScheduledBackgroundProcessingIT` enables the real Spring scheduler with short test-only intervals, verifies execution against MySQL/Redis Testcontainers, and explicitly stops those scheduler tasks after the class. Production defaults remain five-minute stale cleanup and one-minute gateway reconciliation. Expired inconclusive gateway lookups remain manual-review cases and do not release reserved inventory.
 
@@ -90,9 +90,13 @@ Optional k6 workloads and a disposable MySQL/Redis/WireMock environment are in [
 
 The Batch G production-readiness assessment is documented in [`docs/07-production-readiness.md`](docs/07-production-readiness.md). Only `/actuator/health` is public; metrics require the deployment-only `ACTUATOR_TOKEN` via `Authorization: Bearer` or `X-Operational-Token`, never an ordinary customer JWT. Compose Prometheus reads the token from the runtime-only file configured by `ACTUATOR_TOKEN_FILE`; create that file during deployment and never commit it. The internal reconciliation endpoint separately requires `OPERATOR_TOKEN` and an audited deployment identity boundary.
 
-Customer authentication uses `/api/v1/auth/register`, `/login`, `/verify-email`, `/verification/resend`, `/refresh`, `/logout`, `/logout-all`, `/forgot-password`, and `/reset-password`. Registration and password recovery return generic responses and require email-provider delivery; duplicate registration responses do not disclose whether an email exists. Verification and reset tokens are single-use, expiring, and stored as hashes. Access tokens last 15 minutes by default. Refresh tokens are rotated and delivered in Secure, HttpOnly, SameSite cookies; local test profiles disable the Secure flag for MockMvc. Existing customer rows are unverified by V9 and must be verified through an approved operational process rather than silently migrated.
+See the [authentication endpoints](docs/05-api-contracts-and-errors.md#2-rest-endpoints-apiv1). Registration returns 201 for both new and duplicate addresses, but the customer ID differs. Password recovery returns a generic response. Verification and reset tokens expire and are single-use. Access tokens last 15 minutes by default. Refresh cookies default to Secure, HttpOnly and SameSite=Strict. V9 leaves historical accounts unverified pending an approved verification process.
 
-Authentication review controls: refresh rotation serializes on the refresh-session row. Exactly one legitimate simultaneous use succeeds; a second use of the consumed token is treated as replay and revokes the session family. Revoked access sessions are checked against durable MySQL state when Redis is unavailable or has lost its keys, so a Redis restart cannot restore access. Cookie-backed refresh/logout requests with an `Origin` header must match `app.authentication.trusted-origins`; requests without an Origin remain compatible with non-browser clients. Password write inputs are limited to 72 UTF-8 bytes, matching BCrypt's effective limit.
+Serialize refreshes across tabs. Reusing a consumed refresh token revokes that login's entire family, including a simultaneous winner's replacement credentials. Other device logins remain independent. MySQL preserves revocation across Redis loss. Cookie-backed refresh/logout requests with an `Origin` header must match `app.authentication.trusted-origins`. Password writes are limited to 72 UTF-8 bytes.
+
+**Upgrade warning.** Drain all V9 writers before applying V10. Follow the [coordinated upgrade procedure](docs/07-production-readiness.md#v10-coordinated-authentication-deployment). SMTP retries can produce duplicates. Encrypted message bodies persist after delivery and require an operator retention policy.
+
+G.3.2 passed 148 tests and 12 separate two-JVM scenarios locally. See [production readiness](docs/07-production-readiness.md) for coverage, shutdown and security scan evidence.
 
 Email payloads use AES-GCM with a dedicated `EMAIL_ENCRYPTION_KEY`, never `JWT_SECRET`. Delivery uses row locking (`SKIP LOCKED`) for multi-instance workers, exponential backoff, and eight attempts; `message_key` is carried to the provider as an idempotency hint. Configure `EMAIL_PROVIDER=smtp` with the optional `mailpit` Compose profile for disposable local delivery (`docker compose --profile mailpit up`). Provider-side idempotency remains required to eliminate duplicates after an ambiguous provider timeout.
 

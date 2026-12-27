@@ -28,6 +28,18 @@ Spring Modulith persists incomplete publications in `event_publication`. Listene
 
 MySQL transaction failures roll back order, payment, and inventory changes together. Redis is required for rate limiting at startup; temporary cache failures must not be treated as successful writes or used to bypass the configured failure policy. Testcontainers failure tests must use isolated containers and must never stop or alter development volumes.
 
+During a runtime Redis outage, catalog listing and detail can use MySQL. Order history still requires authoritative session checks. Logout and logout-all persist revocation in MySQL. Login, registration, refresh, verification, resend, password recovery, cart writes and checkout fail closed with 503. Webhooks and health bypass customer limiting. Health can report a failed Redis dependency.
+
+The default connection and command timeouts are 500 ms each. The limiter waits at most one second per operation. Dependency failure opens a ten-second circuit. Check local worker saturation separately because rejected or expired queued work does not open that circuit. After recovery check a real limited request, then verify a revoked session still returns 401. Never clear revocations to restore service.
+
+## Authentication and email recovery
+
+Follow the [V10 coordinated upgrade](07-production-readiness.md#v10-coordinated-authentication-deployment). Refresh replay commits family revocation even when the caller receives 401. Clients must serialize rotation and sign in again after replay.
+
+SMTP delivery uses at-least-once processing with bounded retries. If a worker dies after acceptance but before committing completion, delivery can repeat. The message key is a hint only. Check pending age, attempts and last error without printing message bodies. Restore SMTP, verify that due work completes and investigate exhausted or stranded rows before manual retries. Check token validity before resending. Expired links may still be mailed.
+
+Encrypted outbox bodies persist after successful delivery. No automatic purge is implemented. Restrict access to rows and backups, maintain the separate encryption key for pending messages, and establish retention, deletion and key-rotation procedures before deployment.
+
 ## Operator limitations
 
 The internal workflow currently resolves only verified ambiguous gateway-order attachments. Late captures remain `CAPTURED_REQUIRES_RECONCILIATION` and require provider/database review; the endpoint does not provide automatic refunds or arbitrary payment-state changes. Deployment must place it behind the separate `OPERATOR_TOKEN` and an audited gateway or identity-control boundary.

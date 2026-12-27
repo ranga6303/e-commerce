@@ -29,7 +29,7 @@ All production and test code uses the root package `com.ramaking.demo`. The Modu
 ## 3. Definition of Done (Verification Gate)
 Before finishing any task, ensure:
 * `./mvnw test` passes completely, including `ArchitectureTest.java`.
-* All Flyway migrations (`V1` through `V9`, `R__`) run cleanly on MySQL 8.4.
+* All Flyway migrations (`V1` through `V10`, `R__`) run cleanly on MySQL 8.4.
 
 ## 4. Stabilization status
 
@@ -56,6 +56,7 @@ Before finishing any task, ensure:
 * **Batch G.2 complete:** Prometheus uses a runtime bearer-token file and a separate operator token protects the narrowly scoped audited gateway-order reconciliation workflow. V7 records reconciliation audit entries and V8 guards paid-order cart consumption with one durable row per order. Concurrent publication recovery and Actuator bearer authentication are covered; 124 tests pass with zero failures/errors, Flyway V1–V8 validates, and the batch-g2 Docker image builds. Direct path-specific virtual-thread diagnostics, CodeQL remote execution, ZAP, and PIT remain explicitly unverified or deferred.
 * **Batch G.3 complete:** Customer authentication now has explicit email verification, short-lived issuer/audience JWTs, hashed rotating refresh sessions, distributed Redis revocation, password recovery endpoints, rate-limited auth endpoints, and an encrypted transactional email outbox. V9 is additive; historical customers remain unverified until an approved evidence-based migration process verifies them. Full verification passed 125 tests with zero failures/errors, Flyway V1–V9, and the batch-g3 Docker build. Dedicated forgot/reset, Redis outage, email-provider failure and multi-instance tests remain follow-up coverage gaps.
 * **Batch G.3 review fixes:** Durable MySQL session revocation is the authority when Redis is unavailable or restarted; refresh rotation revokes the consumed access-token session; cookie state changes validate configured trusted origins; password writes respect BCrypt's 72-byte limit; email payload encryption uses a dedicated `EMAIL_ENCRYPTION_KEY`; and outbox workers claim rows with `SKIP LOCKED`, bounded exponential retry, and provider message keys. Docker-dependent Mailpit and multi-instance verification remains pending when disposable infrastructure is unavailable.
+* **G.3.2 local acceptance:** 148 tests passed with zero failures, errors or skips, including architecture and Flyway V1–V10. JaCoCo line/branch coverage was 88.42%/65.29% overall and 90.26%/72.03% for authentication. Disposable Mailpit recovery, Redis restart and all 12 two-JVM scenarios passed, including interrupted outbox recovery. These results supersede the earlier pending checks. V10 requires coordinated cutover. Preserve strict refresh-family replay revocation, MySQL authority and the endpoint outage policy in `docs/06-resilience-and-recovery.md`. See `docs/07-production-readiness.md` for release limitations.
 * All responses follow RFC 7807 `ProblemDetail` on errors.
 
 ## 5. Permanent Git and CI workflow rules

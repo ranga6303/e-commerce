@@ -75,8 +75,8 @@ a deployment/server configuration requirement.
 - Gitleaks `v8.24.2` ran against reachable history in a disposable container
   and found one historical `generic-api-key` match in tracked generated
   `app.log` (commit `a6de769`). The value is intentionally not reproduced.
-  The file must be removed from tracking; history rewriting requires explicit
-  approval because the remote is no longer empty.
+  The file is no longer tracked. Review and rotate any affected credential.
+  History rewriting requires explicit approval.
 - Trivy `0.58.1` filesystem scanning after the Spring Boot fix reports zero
   vulnerabilities and zero secrets. The final `batch-g1` image scan, run from
   a Docker-saved tarball with OS-package and secret scanners, reports zero
@@ -114,12 +114,11 @@ thread-model change was made.
 
 ## Coverage and mutation testing
 
-The prior JaCoCo baseline was 88.55% line and 65.23% branch coverage across
-115 passing tests. The final G.3 report is 86.40% line coverage (1,493/1,728)
-and 64.14% branch coverage (381/594) across 125 passing tests. The denominator
-changed because the authentication lifecycle code is included; dedicated
-forgot/reset, provider-failure and multi-instance authentication coverage is
-still a follow-up gap.
+The G.3.2 single-session JaCoCo report covers 1,650/1,866 lines (88.42%)
+and 444/680 branches (65.29%). The authentication subset covers 389/431
+lines (90.26%) and 85/118 branches (72.03%). It comprises AuthController,
+customer internal services including email, the JWT filter, provider and
+properties, and AccessTokenRevocationStore.
 PIT mutation testing was not executed: the local PIT tool is unavailable and
 unrestricted mutation testing would be inappropriate for this integration-test
 suite. A future targeted run should cover payment, checkout, inventory and
@@ -157,9 +156,19 @@ Batch G.3 adds V9 authentication tables and an explicit `email_verified` state.
 New registrations do not receive unrestricted access until verification. Access
 tokens are short-lived JWTs with issuer and audience claims; refresh sessions
 use cryptographically random opaque tokens whose SHA-256 hashes are stored in
-MySQL. Rotation is single-use, reuse revokes the customer's sessions, and
-logout revocation is shared through Redis with fail-closed authenticated-request
-behavior when the revocation store is unavailable.
+MySQL. Rotation is single-use. From V10, replay revokes the affected login
+family. Logout persists revocation in MySQL. Redis accelerates rejection,
+and a miss or Redis outage falls back to the authoritative MySQL check.
+
+During a runtime limiter outage, catalog reads can proceed and product detail
+falls back to MySQL on cache connection errors or timeouts. Order history
+still requires a valid session. Logout and logout-all can reach durable
+revocation. Other authentication actions, cart writes and checkout return
+503. Cart writes check Redis availability without spending a checkout token.
+Health and payment webhooks bypass the customer limiter. Health can still
+report Redis down. Exhausted buckets return 429. Local queue rejection or
+expiry before dispatch does not open the Redis circuit. An unsuccessful
+dependency call or in-flight deadline opens it for 10 seconds by default.
 
 Verification and reset messages are written transactionally to the email
 outbox and delivered through the provider-independent `EmailSender` adapter.
@@ -179,8 +188,67 @@ The focused review fixed durable revocation fallback, refresh-rotation access
 revocation, BCrypt byte-boundary validation, trusted-origin checks, dedicated
 email encryption, and concurrent outbox claiming. The legitimate concurrency
 policy is one successful refresh per token; token reuse is malicious/replay
-behavior and revokes the session family. Full Mailpit, provider-failure,
-multi-instance, and Redis restart execution require Docker and remain explicit
-verification tasks when that disposable infrastructure is available. The
-existing V8-to-V9 migration remains additive and does not verify historical
-customers.
+behavior and revokes the session family. The V8-to-V9 migration remains
+additive and does not verify historical customers.
+
+### V10 coordinated authentication deployment
+
+V10 adds an indexed BINARY(16) family_id to auth_sessions, initializes each
+existing row from its own id and makes the column mandatory. V9 recorded no
+rotation lineage. Pre-upgrade tokens therefore cannot identify descendants
+created before the upgrade. Expiry and revocation markers are preserved.
+New rotations inherit their parent's family. Reuse revokes that family even
+when a second request was accidental. Clients should serialize refreshes.
+
+1. Rehearse on a restored backup. Allow for the table update, index build
+   and MySQL metadata locks. Take a recoverable backup before cutover.
+2. Drain traffic and stop all V9 writers before migration. Older binaries
+   omit family_id on insert and cannot issue sessions against V10. Do not
+   use a mixed-version rolling deployment.
+3. Start one upgraded instance with traffic gated. Verify Flyway success,
+   no null family IDs, and unchanged session counts and revocation markers.
+   MySQL DDL can commit independently. Inspect any partial migration before
+   retrying and keep writes stopped.
+4. Start the other upgraded instances with the same signing and encryption
+   configuration. Check readiness, login, cross-node refresh and logout
+   before reopening traffic.
+5. Prefer a forward fix after cutover. An application-only downgrade to V9
+   is unsafe. A coordinated restore must account for subsequent financial
+   writes and revocations so it cannot resurrect sessions or lose orders.
+
+The disposable two-JVM check in `scripts/verify-multi-instance.py` exercises
+replay isolation, shared limits and worker recovery before SMTP acceptance.
+It does not establish exactly-once delivery after an ambiguous SMTP result.
+
+### G.3.2 final local acceptance
+
+- Maven verify passed 148 tests with no failures, errors or skips, including
+  architecture and seven Flyway tests. The Redis outage test rejected revoked
+  access in 510 ms. All 12 independent-JVM scenarios passed, including shared
+  limits and recovery after interrupting an outbox worker. Mailpit confirmed
+  verification and reset delivery and SMTP retry recovery.
+- Built `minimal-ecommerce-service:batch-g3-final` from `deploy/docker/Dockerfile`.
+  The layered Spring Boot 3.5.12 application launched DemoApplication as UID
+  10001 against disposable MySQL 8.4 and Redis 7.4. Flyway applied V1–V10 and
+  the repeatable seed. Health returned HTTP 200 UP. SIGTERM completed in
+  1.01 seconds with exit 143, graceful web shutdown, JPA closure, Hikari
+  shutdown, no logged errors and both dependencies still responsive.
+- Separately, Surefire reached its 30-second fork exit limit after tests.
+  The Spring context destruction hook was waiting for Hikari while Modulith
+  queried incomplete publications. Several test contexts share static containers
+  registered as Spring beans. The dump does not establish whether another
+  context or Testcontainers stopped MySQL first. Test teardown ordering remains
+  unresolved. Recovery and shutdown diagnostics remain enabled.
+- Trivy 0.58.1 secret-only scans reported zero findings on the filesystem and
+  saved final image. No .env files or application key files were found in the
+  layers. Vulnerability scans were incomplete. Database downloads from the
+  mirror and GHCR hit bounded timeouts (exit 124). Earlier G.1 results do not
+  cover this release. Gitleaks 8.24.2 found the historical app.log match above
+  in 38 commits before acceptance commits.
+- Before deployment, repeat vulnerability scans with current databases, review
+  the historical match, pass remote CI, coordinate V10 and verify backups.
+  Supply separate managed signing and outbox keys, trusted origins, TLS,
+  production SMTP and sender configuration, monitoring and an approved
+  historical account verification process. Establish an encrypted payload
+  purge policy. Registration responses can distinguish duplicate addresses.
+  Payment verification used sandbox infrastructure.

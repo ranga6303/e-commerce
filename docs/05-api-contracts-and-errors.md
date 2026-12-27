@@ -18,8 +18,12 @@ All Java API contracts are under the root package `com.ramaking.demo` (for examp
     * `record OrderPaidEvent(UUID orderId, UUID customerId, long totalInPaise, Instant occurredAt)`
 
 ## 2. REST Endpoints (`/api/v1`)
-* `POST /api/v1/auth/register` -> `201 Created` `{ "token": null, "customerId": "...", "verificationRequired": true }`; an existing or concurrently duplicated email receives the same status and generic shape with a null `customerId`
+* `POST /api/v1/auth/register` returns 201 with `verificationRequired=true`. A new registration returns a customer ID. A duplicate returns a null ID, so the body can reveal registration status.
+* `POST /api/v1/auth/verify-email` consumes a single-use token. `POST /api/v1/auth/verification/resend` accepts an email address. Both return 200 on success.
 * `POST /api/v1/auth/login` -> `200 OK` `{ "token": "...", "customerId": "..." }`
+* `POST /api/v1/auth/refresh` rotates the refresh cookie or supplied `refreshToken`, returns a new access JWT and replaces the cookie. Login and refresh default to Secure, HttpOnly, SameSite=Strict cookies scoped to `/api/v1/auth`.
+* `POST /api/v1/auth/logout` needs the bearer JWT and matching refresh cookie to revoke the current session. `POST /api/v1/auth/logout-all` uses the bearer principal to revoke all device sessions. Both clear the cookie.
+* `POST /api/v1/auth/forgot-password` accepts an email and returns 200 for known and unknown addresses. `POST /api/v1/auth/reset-password` accepts `token` and `password`, consumes the token and revokes existing sessions. Invalid, expired or consumed tokens return 401.
 * `GET /api/v1/products?cursor={base64}&limit=20` -> `200 OK` `CursorPage<ProductResponse>`
 * `GET /api/v1/products/{id}` -> `200 OK` `ProductResponse`
 * `GET /api/v1/cart` -> `200 OK` `CartSummaryDto` (Requires JWT)
@@ -42,4 +46,6 @@ All Java API contracts are under the root package `com.ramaking.demo` (for examp
 
 Rate-limit identity is the client IP for public product catalog requests and the authenticated principal name for checkout requests. Buckets are stored in Redis and use the configured refill period; Redis is required at application startup. Scheduled cleanup and reconciliation use the production intervals configured by `app.scheduling.*`; the test-only scheduler integration context overrides those intervals and shuts down its scheduler tasks after verification.
 
-Refresh rotation is row-serialized. One simultaneous request using a valid refresh token succeeds; a second request using that already-consumed token is replay detection and revokes the customer's active session family. Access-token revocation is durable in `auth_sessions`; Redis is a fast distributed cache, not the authority, so Redis loss fails closed through the MySQL marker. Cookie-backed state-changing requests validate `Origin` against `app.authentication.trusted-origins` when the header is present.
+Serialize refresh requests per device. Concurrent use produces one 200 and one 401. The second use commits revocation of that family in MySQL, including the winning replacement credentials. Sign in again after replay. Other device families remain valid. Cookie-backed refresh and logout validate a supplied `Origin` against `app.authentication.trusted-origins`. Access JWTs require a UUID `sid`, issuer and audience.
+
+Exhaustion returns 429 with `Retry-After`. Limiter unavailability returns 503 with `RATE_LIMIT_UNAVAILABLE` for protected writes and authentication actions except logout and logout-all. See the [endpoint policy](06-resilience-and-recovery.md#infrastructure-failures).
