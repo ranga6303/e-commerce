@@ -56,9 +56,10 @@ class FlywayMigrationIT {
     void migratesEmptyDatabaseToLatestSchemaAndValidatesStructure() {
         Flyway flyway = migrateToLatest();
 
-        assertThat(currentVersion()).isEqualTo("9");
+        assertThat(currentVersion()).isEqualTo("10");
+        assertThat(indexExists("auth_sessions", "idx_auth_sessions_family")).isTrue();
         assertThat(count("products")).isEqualTo(3);
-        assertThat(count("flyway_schema_history")).isEqualTo(10);
+        assertThat(count("flyway_schema_history")).isEqualTo(11);
         flyway.validate();
 
         assertThat(columnLength("payments", "status")).isEqualTo(40);
@@ -122,7 +123,7 @@ class FlywayMigrationIT {
         assertThat(columnExists("order_items", "cart_item_id")).isTrue();
         assertThat(columnExists("order_items", "cart_item_version")).isTrue();
         assertThat(indexExists("order_items", "idx_order_items_cart_snapshot")).isTrue();
-        assertThat(currentVersion()).isEqualTo("9");
+        assertThat(currentVersion()).isEqualTo("10");
     }
 
     @Test
@@ -141,6 +142,25 @@ class FlywayMigrationIT {
         assertThat(countWhere("orders", "id = UUID_TO_BIN('018e1a1a-1a1a-7001-8001-000000000010')"))
                 .isEqualTo(1);
         assertThat(countWhere("payments", "razorpay_event_id = 'historical-event'"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void upgradesV9SessionsWithoutMergingDevicesOrRestoringRevokedSessions() throws SQLException {
+        migrateTo(MigrationVersion.fromVersion("9"));
+        insertHistoricalRecords();
+        execute("INSERT INTO auth_sessions (id, customer_id, refresh_token_hash, expires_at, revoked_at) "
+                + "SELECT UUID_TO_BIN(UUID()), id, SHA2('first', 256), NOW() + INTERVAL 1 DAY, NULL FROM customers "
+                + "WHERE email = 'historical@example.test' UNION ALL "
+                + "SELECT UUID_TO_BIN(UUID()), id, SHA2('second', 256), NOW() + INTERVAL 1 DAY, NOW() FROM customers "
+                + "WHERE email = 'historical@example.test'");
+
+        migrateToLatest().validate();
+
+        assertThat(countWhere("auth_sessions", "family_id = id")).isEqualTo(2);
+        assertThat(countWhere("auth_sessions", "refresh_token_hash = SHA2('second', 256) AND revoked_at IS NOT NULL"))
+                .isEqualTo(1);
+        assertThat(countWhere("auth_sessions", "refresh_token_hash = SHA2('first', 256) AND revoked_at IS NULL"))
                 .isEqualTo(1);
     }
 
